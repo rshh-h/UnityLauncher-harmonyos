@@ -1,20 +1,20 @@
 # 从发行目录到一次游戏会话
 
-**已定方向**　首轮使用《空洞骑士》和《潜水员戴夫》的 Windows 成品。一个启动器按版本匹配 Unity Android ARM64 播放器，共用鸿蒙适配层。对保留 IL 的游戏优先验证 Mono JIT。独立进程、图形后端与具体构建方式待验证。
+**已定方向**　首轮使用《空洞骑士》和《潜水员戴夫》的 Windows 成品。一个启动器按版本匹配 Unity Android ARM64 播放器，共用鸿蒙适配层。两款样本均保留了 IL。已用[签名调试包](../launcher/README.md)在原生子进程验证 ARM64 Mono JIT、OpenGL ES 3.2 和窗口提交。
 
 ## 上游仓库与修改边界
 
-建议以 [wild1walker/portmaster-unity 的 b14c7eed](https://github.com/wild1walker/portmaster-unity/tree/b14c7eed20a1621f5633828dbd7b18299f7292c8) 作为第一次移植的源码基线。2026-12-23 已核对该提交与当时的 `main` 一致。本地已用 Git 子模块锁定该提交，应用调用 check::route 获取版本、后端、入口与插件证据。未创建远程分支。
+以 [wild1walker/portmaster-unity 的 b14c7eed](https://github.com/wild1walker/portmaster-unity/tree/b14c7eed20a1621f5633828dbd7b18299f7292c8) 作为第一次移植的源码基线。2026-12-23 已核对该提交与当时的 `main` 一致。本地已用 Git 子模块锁定该提交，应用调用 check::route 获取版本、后端、入口与插件证据。未创建远程分支。
 
-| 位置 | 建议处理方式 | 首次验证 |
+| 位置 | 处理方式 | 验证范围 |
 | --- | --- | --- |
 | [setup-rs/crates/check](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/setup-rs/crates/check/src/lib.rs) | 保留游戏文件识别，鸿蒙端独立判断可用的运行方式 | 检查结果对得上《空洞骑士》的 Windows、6000.0.61f1、Mono 和原生插件记录。掌机可用不能直接判定鸿蒙可用 |
-| [setup-rs/crates/convert](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/setup-rs/crates/convert/src/job.rs#L4-L10) | 选用单独输出目录的 overlay 模式。保留资源、纹理及着色器转换代码 | 首次转换、中断重试、清理缓存后，玩家原件均不变 |
+| [setup-rs/crates/convert](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/setup-rs/crates/convert/src/job.rs#L4-L10) | 只在应用内 Source 副本上转换。用 Package.next 生成资源并校验，存档放在独立的 User | [真机重建两款游戏](03-windows.md#真机验证-背景取样方向)，开发机模拟重试。尚未真机断电测试 |
 | [runtime/host/ua_host.c](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/runtime/host/ua_host.c#L1-L15) 与 [display.c](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/runtime/host/display.c) | 从这里分离掌机窗口、事件循环和音频依赖。鸿蒙目标单独实现窗口、输入、音频和生命周期 | 打通一个窗口的创建、首帧与退出。原有 Linux 入口仍能用于对照 |
 | [runtime/host/mono64.c](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/runtime/host/mono64.c) 与 [runtime/mono64/il2cpp_mono.c](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/runtime/mono64/il2cpp_mono.c#L1-L9) | 保留播放器和 Mono 之间的接口映射。重评 glibc、库加载与原生插件依赖 | 用匹配版本的播放器调用托管脚本。该桥接要求输入仍有 IL，不能直接运行 Windows x64 的 GameAssembly |
-| [tools/mono64/build-mono.sh](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/tools/mono64/build-mono.sh#L24-L43) | 参考其按版本选择 Mono 源码的方法。《空洞骑士》对应 [Unity-Technologies/mono 的 unity-6000.0-mbe](https://github.com/Unity-Technologies/mono/tree/unity-6000.0-mbe) | 单独固定 Mono 源码提交。现有脚本面向 ARM Linux，鸿蒙目标的构建和应用签名环境尚未验证 |
+| [tools/mono64/build-mono.sh](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/tools/mono64/build-mono.sh#L24-L43) | 参考其按版本选择 Mono 源码的方法。《空洞骑士》对应 [Unity-Technologies/mono 的 unity-6000.0-mbe](https://github.com/Unity-Technologies/mono/tree/unity-6000.0-mbe) | [鸿蒙构建脚本](../tools/build-mono.sh)固定 Mono 源码提交，已在[真机](03-windows.md#真机验证-mono-子进程)执行编译后的函数 |
 
-**仓库组织建议。** 将 PortMaster 的平台改动维护在独立分支，保留上游远程和 Linux 构建入口。鸿蒙应用仓按提交引用该分支，维护 ArkUI、HAP、游戏库和运行计划。每次同步先比较两款游戏的识别结果、资源输出和首帧证据。上游不含可直接分发的 Unity 播放器，另查[第三方组件清单](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/THIRD_PARTY.md)和播放器来源。
+**仓库组织**　子模块固定上游版本。鸿蒙仓在构建副本中应用[运行环境补丁](../native/player/portmaster-ohos.patch)和[着色器补丁](../native/converter/portmaster-shader.patch)，保留上游原来的 Linux 入口。每次同步先比较两款游戏的识别结果、资源输出和首帧证据。上游不含可直接分发的 Unity 播放器，另查[第三方组件清单](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/THIRD_PARTY.md)和播放器来源。
 
 **其他项目的用途。** [Producdevity 的 Toolkit](https://github.com/Producdevity/portmaster-unity-toolkit/blob/6a243dc6eb41396efbe9e42bd9b31ebec747f3ca/README.md#L234) 的构建说明也指向 wild1walker。两边历史已分叉，按需对照差异。[PortHub](https://github.com/PepePondo/PortHub) 用于研究多游戏安装流程，[HSL](https://github.com/cocolinfff/HSL) 用于研究鸿蒙应用如何管理游戏窗口。两者不作为 Unity 运行核心的修改起点。
 
@@ -26,8 +26,8 @@
                               ↓
   准备阶段：按需转换资源并缓存，保留原始目录
                               ↓
-  独立游戏进程（候选，一次只加载一个播放器）
-    对应版本的 ARM64 Unity 播放器 ←→ 游戏逻辑（优先评估 ARM64 Mono）
+  独立游戏进程（每次启动只加载一个播放器）
+    对应版本的 ARM64 Unity 播放器 ←→ 游戏逻辑（ARM64 Mono JIT）
                 ↓                         ↓
           图形、声音、输入        游戏所需插件及平台接口
                 └──────── 鸿蒙窗口、GPU、音频与键鼠
@@ -35,7 +35,7 @@
   退出后回到启动器，保留本款游戏的存档、诊断和缓存
 ```
 
-启动器处理选择、进度、启动和退出。游戏进程直接接收输入、向系统窗口提交画面，不把每帧图像拷回 ArkUI。首次准备耗时单列，尽量把格式转换留在游戏循环外。进程隔离有助于切换不同播放器版本，不能单独保证提速。鸿蒙 PC 上窗口归属、子进程权限和签名仍需验证。
+启动器处理选择、进度、启动和退出。ArkUI 通过 IPC 传递窗口和键鼠事件。[游戏进程](../native/player/game_host.c)直接向系统窗口提交画面。首次准备耗时单列，尽量把格式转换留在游戏循环外。进程隔离有助于切换不同播放器版本，不能单独保证提速。调试包全屏模式在子进程中请求屏幕支持的最高刷新率，实测见[帧时间记录](05-performance.md#原生全屏刷新率)。
 
 ## 两款游戏如何共用
 
@@ -45,9 +45,9 @@
 | 引擎和脚本 | 鸿蒙窗口、输入、音频适配接口，托管程序集检查 | 匹配的播放器、Mono 类库、引擎绑定和插件。实证兼容时才共享同一份二进制 |
 | 图形和存储 | 资源读取、转换工具与缓存管理 | 着色器变体、资源包索引、转换结果、存档和偏好 |
 
-**A · 《空洞骑士》先验证最短路径。** 从匹配 6000.0.61f1 的播放器入手，检查脚本能否在目标 Mono 上调用 Unity 接口。再验证真实场景能否绘制，键盘输入能否触发跳跃，换房间后能否恢复控制。画面正常而角色不响应时，分别查系统输入、游戏输入插件与脚本事件。
+**A · 《空洞骑士》**　6000.0.61f1 使用归档资源。通过[键鼠与关卡测试](03-windows.md#真机验证-键鼠与关卡)。
 
-**B · 《潜水员戴夫》验证复用边界。** 先按[样本记录](03-windows.md)区分构建。若能取得 IL，复用 Mono 路径，单独处理分包资源目录、物理和 Burst 依赖。若只剩 x64 原生逻辑，报告限制，按 D08 讨论兼容运行。即使标题界面可见，也要进入潜水场景检查运动、碰撞与捕获行为。
+**B · 《潜水员戴夫》**　6000.0.83f1 复用 Mono 路径，根据 Addressables 配置提供[桌面资源目录](03-windows.md#真机验证-桌面路径长度)。原生路径停在 Steam 接口。通过[HMDeck](04-comparison.md#从启动器打开-steam-游戏库)运行时使用独立的客户端环境和存档。
 
 ## 播放器选型依据
 
@@ -58,11 +58,11 @@
 
 优先级依据是玩家只有 PC 成品这一条件。两条路线都要核对引擎使用和分发条件。ARM64 播放器配系统接口适配层仍有跨平台成本，不能称为全栈鸿蒙原生。若两条都可用，再按同场景慢帧和维护成本选定。
 
-**图形先按实际着色器格式选路。** 如果 Windows 数据只有 Direct3D 11 着色器，可参考[上游转换流程](https://github.com/wild1walker/portmaster-unity/blob/main/docs/shaders.md)评估 GLES。遇到计算着色器或其他格式要单列缺口。Vulkan 是否更好取决于可用着色器、驱动与画面正确性，不预设性能优势。
+**图形格式**　当前按[上游转换流程](https://github.com/wild1walker/portmaster-unity/blob/main/docs/shaders.md)将可用的 GLCore、Direct3D 11 着色器转为 GLES。遇到计算着色器或其他格式要单列缺口。Vulkan 是否更好取决于可用着色器、驱动与画面正确性，不预设性能优势。
 
 ## 从文件判断脚本类型
 
-《空洞骑士》的目标目录已观察到 Mono 运行库。《潜水员戴夫》的玩家版本待核对。按发行构建检查方法体和依赖，分别记录游戏入口、引擎、游戏脚本及原生插件的执行方式。
+两款实际发行目录均为 Windows x64 版 Unity 6 Mono，[两份报告](windows-reports.json)中的主程序集均有 IL 方法体。按发行构建检查方法体和依赖，分别记录游戏入口、引擎、游戏脚本及原生插件的执行方式。
 
 | 读到的内容 | 在 ARM64 鸿蒙 PC 上优先验证什么 | 不能据此推断的结论 |
 | --- | --- | --- |
@@ -93,15 +93,15 @@ Windows 成品中的两个文件都可能以 `.dll` 结尾，内容却完全不�
 | 存档与个人设置 | 各游戏 | 按游戏身份独立保存。更新运行环境不清存档，不自动跨版本迁移 |
 | 会话和性能证据 | 运行环境与采样工具 | 每次启动单独记录。默认保留在本机，导出前去掉账号和用户目录信息 |
 
-## 最先验证的技术风险
+## 初期风险与参考依据
 
-- **鸿蒙 PC 和签名。** [HSL 的设备记录](https://github.com/cocolinfff/HSL/blob/master/docs/device-matrix.md)提供了部分 MateBook 上的可执行内存或游戏运行证据。该项目使用 Godot 与 CoreCLR。这里仍要在目标 PC 上以目标签名执行 Mono 编译出的函数，并记录返回值和实际执行模式。
+- **鸿蒙 PC 和签名。** [HSL 的设备记录](https://github.com/cocolinfff/HSL/blob/master/docs/device-matrix.md)提供了部分 MateBook 上的可执行内存或游戏运行证据。该项目使用 Godot 与 CoreCLR。本项目已在目标 PC 上[独立验证 Mono](03-windows.md#真机验证-mono-子进程)。
 - **引擎和系统。** [PortMaster 的 Mono 桥接](https://github.com/wild1walker/portmaster-unity/blob/main/docs/mono-arm64.md)在 ARM Linux 上对接 Unity Android 播放器。要单独验证鸿蒙上的库依赖、窗口、硬件渲染、音频和键鼠。能在 Linux 运行只证明了上游组合。
 - **资源和版本。** 先检查[上游 Rust 工具](https://github.com/wild1walker/portmaster-unity/tree/main/setup-rs)的识别、资源读写、纹理与着色器功能。[上游数据格式文档](https://github.com/wild1walker/portmaster-unity/blob/main/docs/android-data.md)记录了播放器的版本与布局限制。团结引擎可作为[鸿蒙项目导出候选](https://docs.unity.cn/cn/tuanjiemanual/Manual/openharmony-sdksetup.html)，仍须证明它能读入样本发行数据。
 
 ## 交付和回退
 
-候选交付物为同一个鸿蒙启动器安装包。游戏目录由玩家在安装后选择。运行环境是随包交付还是按版本准备，取决于目标设备的签名、依赖和分发条件。验证时固定安装包、运行环境和样本版本，保留上次能启动的组合。当前无已发布版本，也没有需要迁移的历史存档格式。
+本地调试 HAP 包含两个匹配版本的播放器及类库。游戏目录由玩家在安装后选择。播放器的公开分发方式待定。验证时固定安装包、运行环境和样本版本，保留上次能启动的组合。当前无已发布版本，也没有需要迁移的历史存档格式。
 
 ## 已有证据提醒
 
