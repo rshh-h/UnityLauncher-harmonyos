@@ -21,8 +21,8 @@ def parse(text):
         elif key in ('fps', 'refreshrate', 'pss', 'timestamp'):
             current[key] = int(value)
             if key == 'timestamp':
-                if not {'fps', 'intervals_ns', 'pss', 'refreshrate'} <= current.keys():
-                    raise ValueError('SmartPerf 采样缺少帧率、帧间隔、刷新率或内存')
+                if not {'fps', 'intervals_ns', 'refreshrate'} <= current.keys():
+                    raise ValueError('SmartPerf 采样缺少帧率、帧间隔或刷新率')
                 samples.append(current)
                 current = {}
     return samples
@@ -38,17 +38,21 @@ def summary(samples):
     def percentile(q):
         return round(frames[math.ceil(len(frames) * q) - 1] / 1e6, 3)
 
-    return {
+    result = {
         'samples': len(samples),
         'fps_mean': round(statistics.mean(s['fps'] for s in samples), 2),
         'intervals': len(frames),
-        'peak_pss_mib': round(max(row['pss'] + sum(row.get('children_pss_kib', {}).values())
-                                  for row in samples) / 1024, 1),
         'p95_ms': percentile(.95),
         'p99_ms': percentile(.99),
         'above_33_3_ms': sum(n > 33_300_000 for n in frames),
         'above_50_ms': sum(n > 50_000_000 for n in frames),
     }
+    if all('pss' in row for row in samples):
+        result['peak_pss_mib'] = round(max(row['pss'] + sum(row.get('children_pss_kib', {}).values())
+                                           for row in samples) / 1024, 1)
+    if any(row['fps'] == 0 for row in samples):
+        result['zero_fps_samples'] = sum(row['fps'] == 0 for row in samples)
+    return result
 
 
 def main():
@@ -57,14 +61,17 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--label', required=True, help='场景、版本和显示条件')
     parser.add_argument('--seconds', type=int, default=120)
-    parser.add_argument('--from-log', type=Path, help='读取已保存的 SP_daemon -f -r 输出')
+    parser.add_argument('--fps-only', action='store_true', help='不采集进程内存')
+    parser.add_argument('--from-log', type=Path, help='读取已保存的 SP_daemon 输出')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9_.]+', args.bundle) or args.seconds < 1:
         parser.error('请提供有效的包名和采样时长')
     if args.from_log:
         text = args.from_log.read_text()
     else:
-        cmd = f'SP_daemon -N {args.seconds} -PKG {args.bundle} -f -r'
+        cmd = f'SP_daemon -N {args.seconds} -PKG {args.bundle} -f'
+        if not args.fps_only:
+            cmd += ' -r'
         text = subprocess.check_output(['hdc', 'shell', cmd], text=True)
     samples = parse(text)
     if len(samples) != args.seconds:
