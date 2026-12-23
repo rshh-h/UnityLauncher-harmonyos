@@ -35,8 +35,8 @@
 @@ -336,2 +347,2 @@
 -        { "libGLESv2.so", "libGLESv2.so.2" },
 -        { "libGLESv3.so", "libGLESv2.so.2" },
-+        { "libGLESv2.so", "libGLESv2.so" },
-+        { "libGLESv3.so", "libGLESv2.so" },
++        { "libGLESv2.so", "libGLESv3.so" },
++        { "libGLESv3.so", "libGLESv3.so" },
 @@ -872,32 +882,0 @@
 -}
 -

@@ -57,7 +57,7 @@ static void missing(const char *name, int is_func, void *data)
     fprintf(stderr, "missing %s %s\n", is_func ? "function" : "data", name);
 }
 
-static const char *load_player(const char *dir)
+const char *link_player(const char *dir, so_module **module, up_onload_fn *entry)
 {
     if (sysconf(_SC_PAGESIZE) != 4096) return "当前加载器需要 4096 字节内存页";
     if (!check_tls()) return "Android 线程隔离自检失败";
@@ -85,6 +85,17 @@ static const char *load_player(const char *dir)
     }
     up_onload_fn onload = (up_onload_fn)so_sym(player, "JNI_OnLoad");
     if (!onload) return "播放器缺少 JNI_OnLoad";
+    *module = player;
+    *entry = onload;
+    return NULL;
+}
+
+static const char *load_player(const char *dir)
+{
+    so_module *player;
+    up_onload_fn onload;
+    const char *error = link_player(dir, &player, &onload);
+    if (error) return error;
     const struct up_config config = {
         .package_name = "com.yiyi.unitylauncher",
         .files_dir = dir, .cache_dir = dir, .native_lib_dir = dir,

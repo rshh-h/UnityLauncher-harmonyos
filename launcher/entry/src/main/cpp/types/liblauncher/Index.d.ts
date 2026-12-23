@@ -5,4 +5,7 @@ export interface NativeSystemInfo {
 
 export const getSystemInfo: () => NativeSystemInfo;
 export const isRunning: (pid: number) => boolean;
+export const openWindow: (surface: string, params: string) => number;
+export const closeWindow: () => number;
+export const windowState: () => number;
 export const scanLibrary: (directory: string) => string;

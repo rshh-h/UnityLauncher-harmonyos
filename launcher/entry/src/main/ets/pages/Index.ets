@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import launcher from 'liblauncher.so';
 import { common } from '@kit.AbilityKit';
 import { Game, loadLibrary, importFolder } from './Library';
-import { checkRuntime } from './Runtime';
+import { checkRuntime, launchParams, sessionResult } from './Runtime';
 import { runComparison } from './Comparison';
 
 @Entry
@@ -21,6 +21,10 @@ struct Index {
   @State private machine: string = '—';
   @State private pageSize: string = '—';
   @State private lastCheck: string = '';
+  @State private gameTitle: string = '';
+  private surface: XComponentController = new XComponentController();
+  private session: string = '';
+  private poll: number = -1;
 
   aboutToAppear(): void {
     this.checkNative();
@@ -43,14 +47,19 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'assets' | 'wine'): Promise<void> {
+  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'assets' | 'wine' | 'native'): Promise<void> {
     const comparison = mode === 'wine';
     this.testedId = game.id;
     this.testing = true;
     this.result = comparison || mode === 'assets' ? '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
       this.result = mode === 'wine' ? await runComparison(this.context, game) :
-        await checkRuntime(game, this.context, mode, (line: string) => { this.result = line; });
+        await checkRuntime(game, this.context, mode === 'native' ? 'assets' : mode,
+          (line: string) => { this.result = line; });
+      if (mode === 'native' && this.result.startsWith('通过')) {
+        this.session = await launchParams(game, this.context);
+        this.gameTitle = game.title;
+      }
     } catch (error) {
       this.result = (comparison ? '对照启动失败 · ' : '运行检查失败 · ') + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
@@ -91,7 +100,47 @@ struct Index {
     .padding({ top: 12, bottom: 12 })
   }
 
+  private startWindow(): void {
+    const rc = launcher.openWindow(this.surface.getXComponentSurfaceId(), this.session);
+    if (rc !== 0) {
+      this.result = '游戏窗口创建失败 · ' + rc;
+      this.gameTitle = '';
+      return;
+    }
+    this.poll = setInterval(() => {
+      const state = launcher.windowState();
+      if (state !== 1) {
+        clearInterval(this.poll);
+        this.gameTitle = '';
+        this.result = state < 0 ? '无法将窗口交给游戏进程' : sessionResult(this.session);
+      }
+    }, 400);
+  }
+
+  aboutToDisappear(): void {
+    clearInterval(this.poll);
+    if (this.gameTitle) {
+      launcher.closeWindow();
+    }
+  }
+
   build() {
+    if (this.gameTitle.length > 0) {
+      Column() {
+        Row() {
+          Text(this.gameTitle + '  ·  ARM64').fontSize(17).fontColor('#EDF5FF').layoutWeight(1)
+          Button('退出游戏').onClick(() => { launcher.closeWindow(); })
+        }.width('100%').padding(10)
+        XComponent({ id: 'game', type: XComponentType.SURFACE, controller: this.surface })
+          .width('100%').layoutWeight(1).onLoad(() => { this.startWindow(); })
+      }.width('100%').height('100%').backgroundColor('#101D2C')
+    } else {
+      this.library()
+    }
+  }
+
+  @Builder
+  library() {
     Scroll() {
       Column({ space: 24 }) {
         Row({ space: 14 }) {
@@ -139,6 +188,10 @@ struct Index {
             Text(game.plan).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
             Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(8) } }) {
               if (game.backend === 'mono') {
+                Button('原生启动')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
+                  .onClick(() => this.testGame(game, 'native'))
                 Button('检查 Mono')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')

@@ -114,3 +114,16 @@ B 首次打包失败。两个扩展包各有 2 GiB 上限，[上游分配代码]
 | 19:51:02 | A · 43310 | 同上 | 同上 | 同上 | 复用原包 |
 
 两套数据包均通过 ZIP32、存储方式、对齐和数据位置检查。Package/Managed/Assembly-CSharp.dll 的 SHA-256 分别与原件一致。主包内的分包能否被 Unity 正确检索、图形效果是否完整，仍待实测。
+
+## 真机验证 原生窗口和首帧
+
+2026-12-23，调试包 SHA-256 为 `217a24d7f351ccb72b147fdb9473cae63d6bb1121bfb9ed6d03a61c75edd71f4`。按 B、A 顺序点击「原生启动」。[启动器](../launcher/entry/src/main/cpp/game_window.cpp)将 ArkUI XComponent 的 OHNativeWindow 经 IPC 发给[播放器子进程](../native/player/game_host.c)。两者均由 Maleoon 935 的 OpenGL ES 3.2 绘制。核对了现场画面和 EGL 调用日志。没有启动 Wine、Box64 或外部游戏客户端。
+
+| 样本 | 子进程 | Mono 程序集 | 引擎内部调用 | 可见画面 | 成功交换缓冲区次数下限 | 按钮退出 |
+| --- | --- | --- | --- | --- | --- | --- |
+| B | 49386 | 284 | 9657 | 角色加载图标 | 1800 | 20:00:50 |
+| A | 50258 | 129 | 9644 | 语言选择 | 600 | 20:01:47 |
+
+首测 A 在 glGetString(GL_RENDERER) 读到空值。确认当前 EGL 上下文有效，同线程查询 GLES 3 库能读到 Maleoon 935，GLES 2 接口报无效，后续还缺 GLES 3 的按索引查询函数。统一将播放器的 libGLESv2 和 libGLESv3 请求交给鸿蒙的 libGLESv3 后，两款都能绘制。初次退出崩溃发生在 pthread_join，鸿蒙适配的 up_quit 已等待 UnityMain 退出，再调用 up_wait 会对同一线程重复等待。修正后两次退出都有 END 记录。沿用上游默认退出策略，未执行 nativeDone，游戏内保存与恢复未验证。
+
+本轮仍有 BCrypt.dll 和 SetThreadErrorMode 异常，FMOD 未打开输出。B 报 Addressables 初始化和 Screen.GetDisplayInfoForPoint 失败，并有缺失的着色器及桌面插件。未连接键鼠，未通过 S1 或 S2。交换缓冲次数没有换算为 FPS。

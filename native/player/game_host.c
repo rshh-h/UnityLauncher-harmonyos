@@ -1,0 +1,129 @@
+#include <native_window/external_window.h>
+#include <GLES3/gl3.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "so_loader.h"
+#include "android_shims.h"
+#include "egl_glue.h"
+#include "unityplayer.h"
+#include "mono64.h"
+
+const char *link_player(const char *dir, so_module **module, up_onload_fn *onload);
+
+static int load(void *user, const char *name)
+{
+    char library[PATH_MAX];
+    if (name[0] != '/') {
+        snprintf(library, sizeof library, "lib%s.so", name);
+        name = library;
+    }
+    int known = so_find(name) != NULL;
+    void *h = so_dlopen(name, 0);
+    fprintf(stderr, "loadLibrary %s: %s\n", name, h ? "OK" : so_dlerror());
+    if (h && !known) {
+        up_onload_fn onload = (up_onload_fn)so_dlsym(h, "JNI_OnLoad");
+        if (onload && onload(fj_vm(), NULL) <= 0) return 0;
+    }
+    return h != NULL;
+}
+
+static atomic_int frames;
+static void swapped(void *unused, int ok)
+{
+    if (!ok) { fprintf(stderr, "eglSwapBuffers failed\n"); return; }
+    int n = atomic_fetch_add(&frames, 1) + 1;
+    if (n == 1) {
+        fprintf(stderr, "GPU %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+    }
+    if (n == 1 || n == 10 || n % 300 == 0) fprintf(stderr, "eglSwapBuffers OK %d\n", n);
+}
+
+const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_request)
+{
+    char *context;
+    char *dir = strtok_r(settings, "\n", &context);
+    char *root = strtok_r(NULL, "\n", &context);
+    char *version = strtok_r(NULL, "\n", &context);
+    char *bid = strtok_r(NULL, "\n", &context);
+    if (!dir || !root || !version || !bid) return "启动参数缺失";
+    char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
+    char managed[PATH_MAX], lib[PATH_MAX], meta[128];
+    snprintf(log, sizeof log, "%s/game.log", dir);
+    int fd = open(log, O_CREAT | O_TRUNC | O_WRONLY, 0600);
+    if (fd == -1) return "无法写入运行日志";
+    dup2(fd, STDERR_FILENO);
+    dup2(fd, STDOUT_FILENO);
+    close(fd);
+    setvbuf(stdout, NULL, _IONBF, 0);
+    fprintf(stderr, "Unity %s, child %d\n", version, getpid());
+    snprintf(apk, sizeof apk, "%s/Package/Game.apk", root);
+    snprintf(pack, sizeof pack, "%s/Package", root);
+    snprintf(managed, sizeof managed, "%s/Package/Managed", root);
+    snprintf(data, sizeof data, "%s/User", root);
+    snprintf(files, sizeof files, "%s/User/files", root);
+    snprintf(meta, sizeof meta, "unity.build-id=%s", bid);
+    const char *metadata[] = {meta, NULL};
+    mkdir(data, 0700);
+    mkdir(files, 0700);
+    if (access(apk, R_OK) || access(files, W_OK)) return "找不到资源或存档目录";
+
+    Dl_info info;
+    if (!dladdr((void *)run_game, &info) || !info.dli_fname) return "应用库路径未知";
+    snprintf(lib, sizeof lib, "%s", info.dli_fname);
+    char *end = strrchr(lib, '/');
+    if (!end) return "未取得应用库绝对路径";
+    *end = 0;
+    int width = 0, height = 0;
+    int err = OH_NativeWindow_NativeWindowHandleOpt(window, GET_BUFFER_GEOMETRY, &height, &width);
+    fprintf(stderr, "OHNativeWindow %dx%d rc=%d lib=%s\n", width, height, err, lib);
+    if (err || width <= 0 || height <= 0) return "无法取得游戏窗口大小";
+    char size[48];
+    snprintf(size, sizeof size, "%dx%d", width, height);
+    setenv("ANDROID_WINDOW_SIZE", size, 1);
+    setenv("SO_PROP_ro_build_version_sdk", "30", 1);
+    setenv("SO_PROP_ro_build_version_release", "11", 1);
+    setenv("UA_MONO64_MANAGED", managed, 1);
+    setenv("UA_MONO64_RUNTIME", "libmonoboehm-2.0.so", 1);
+    setenv("UA_UNITY_VERSION", version, 1);
+    if (!dlopen("libmonoboehm-2.0.so", RTLD_NOW | RTLD_GLOBAL)) return dlerror();
+    if (mono64_init(lib, "mono", version, 0) < 0) return "无法启动 Mono 桥";
+    android_window_set_native(window);
+    android_window_set_size(width, height);
+    egl_glue_set_swap_done_hook(swapped, NULL);
+    android_set_asset_apk(apk);
+    so_module *unity = NULL;
+    up_onload_fn onload = NULL;
+    const char *error = link_player(dir, &unity, &onload);
+    if (error) return error;
+    fprintf(stderr, "libunity base=%p\n", (void *)so_base(unity));
+    const struct up_config cfg = {
+        .package_name = "com.yiyi.unitylauncher", .apk_path = apk, .native_lib_dir = lib,
+        .data_dir = data, .files_dir = files, .external_files_dir = files,
+        .cache_dir = dir, .external_cache_dir = dir, .external_storage = data, .obb_dir = pack,
+        .version_code = 1, .meta_data = metadata, .sdk_int = 30, .os_release = "11",
+        .width = width, .height = height, .refresh_rate = 60, .density_dpi = 160,
+        .language = "zh", .country = "CN", .cpu_count = (int)sysconf(_SC_NPROCESSORS_ONLN),
+        .total_mem = (int64_t)sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGESIZE),
+        .audio_sample_rate = 48000, .audio_frames_per_buffer = 512,
+        .on_load_library = load, .libunity_onload = onload, .native_window = android_window_get()
+    };
+    if (!ALooper_prepare(0)) return "创建 UI 事件循环失败";
+    so_run_init(unity);
+    fprintf(stderr, "Starting UnityMain\n");
+    if (up_start(&cfg) != 0) return "Unity 初始化失败";
+    fprintf(stderr, "UnityMain started\n");
+    while (!atomic_load(close_request) && up_running()) {
+        up_poll();
+        usleep(4000);
+    }
+    // The OHOS port of up_quit joins UnityMain before it returns.
+    up_quit();
+    return atomic_load(&frames) ? "已结束 Unity 会话" : "播放器在提交画面前结束";
+}

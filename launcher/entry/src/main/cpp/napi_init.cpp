@@ -7,6 +7,9 @@
 
 extern "C" char *scan_library(const char *path);
 extern "C" void free_report(char *report);
+napi_value OpenWindow(napi_env, napi_callback_info);
+napi_value CloseWindow(napi_env, napi_callback_info);
+napi_value WindowState(napi_env, napi_callback_info);
 
 namespace {
 napi_value GetSystemInfo(napi_env env, napi_callback_info)
@@ -66,6 +69,9 @@ napi_value IsRunning(napi_env env, napi_callback_info info)
 napi_value Init(napi_env env, napi_value exports)
 {
     napi_property_descriptor methods[] = {
+        {"openWindow", nullptr, OpenWindow, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"closeWindow", nullptr, CloseWindow, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"windowState", nullptr, WindowState, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"isRunning", nullptr, IsRunning, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"getSystemInfo", nullptr, GetSystemInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"scanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr}

@@ -3,6 +3,30 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import launcher from 'liblauncher.so';
 import { Game, prepareEngine, prepareManaged, stageAssets } from './Library';
 
+interface PackageInfo {
+  build_id: string;
+  unity_version: string;
+}
+
+export async function launchParams(game: Game, context: common.UIAbilityContext): Promise<string> {
+  const root = context.filesDir + '/builds/' + game.id;
+  const pack = JSON.parse(fs.readTextSync(root + '/Package/android_package.json')) as PackageInfo;
+  if (game.unity !== pack.unity_version || !pack.build_id) {
+    throw new Error('播放器与资源包版本不符');
+  }
+  const dir = await prepareEngine(context, game);
+  const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
+  fs.closeSync(log);
+  return [dir, root, game.unity, pack.build_id].join('\n');
+}
+
+export function sessionResult(params: string): string {
+  const path = params.split('\n')[0] + '/game.log';
+  const lines = fs.readTextSync(path).trim().split('\n');
+  const last = lines[lines.length - 1];
+  return last.startsWith('END ') ? last.substring(4) : '游戏进程已结束 · ' + last.slice(0, 110);
+}
+
 export async function checkRuntime(game: Game, context: common.UIAbilityContext,
   mode: 'mono' | 'bridge' | 'player' | 'assets', progress: (line: string) => void): Promise<string> {
   if (game.backend !== 'mono' || !game.unity.startsWith('6000.0.')) {

@@ -2,7 +2,7 @@
 
 玩家只有 PC 版 Unity 游戏成品。目标是用同一个启动器在鸿蒙 PC 上导入、切换、运行多款游戏，尽量让引擎和游戏逻辑直接在本机处理器上执行，改善实际游玩时的流畅度。
 
-**当前进度**　[鸿蒙 PC 工程](launcher/README.md)已签名并安装。S0 已真机验证[两款 Windows 游戏的导入](docs/03-windows.md)和[ARM64 Mono JIT](docs/03-windows.md#真机验证-mono-子进程)。[兼容层对照](docs/04-comparison.md)中，启动器可通过 WineHua 打开《空洞骑士》并读档。《潜水员戴夫》在 WineHua 退出，另从 HMDeck 的 Steam 进入了水下教学。原生播放和性能改善尚待验证。
+**当前进度**　[鸿蒙 PC 工程](launcher/README.md)已签名并安装。S0 已通过。用同一个 HAP 在本机转换 Windows 成品，运行 ARM64 Unity 和 Mono，已看到[两款游戏的首屏](docs/03-windows.md#真机验证-原生窗口和首帧)。可操作、读档和性能尚未通过原生验收。[兼容层对照](docs/04-comparison.md)中，启动器可通过 WineHua 打开《空洞骑士》并读档。《潜水员戴夫》在 WineHua 退出，另从 HMDeck 的 Steam 进入了水下教学。
 
 [路线图与验收](docs/01-roadmap.md) · [运行架构](docs/02-architecture.md) · [Windows 样本记录](docs/03-windows.md) · [协作约定](AGENTS.md)
 
