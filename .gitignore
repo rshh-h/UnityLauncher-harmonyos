@@ -1,0 +1,12 @@
+.local/
+__pycache__/
+.DS_Store
+.clang-tidy
+.clangd
+*.hap
+*.so
+*.dll
+*.exe
+*.p12
+*.p7b
+*.cer

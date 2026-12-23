@@ -1,0 +1,23 @@
+# 鸿蒙 PC 启动器工程
+
+在 DevEco Studio 里选择 **Open**，打开包含本文件的 `launcher` 目录。可在同一层看到 `AppScope`、`entry` 和 `hvigorfile.ts`。
+
+当前应用叫「Unity 游戏启动器」，包名为 `com.yiyi.unitylauncher`。按现有 PC 配置，目标和最低版本均为 HarmonyOS SDK 26.0.0，设备类型为 `2in1`，仅编译 `arm64-v8a`。本版未申请额外权限。
+
+## 第一次调试签名
+
+1. 等工程同步完成。使用 `default` 产品和 `entry` 模块。若账号已有固定包名，先核对 [AppScope/app.json5](AppScope/app.json5)。
+2. 进入 **File → Project Structure → Project → Signing Configs**。选中 `default`，勾选 **Automatically generate signature**。若界面还显示 **Support HarmonyOS**，一并勾选。
+3. 按提示登录华为开发者账号，确认调试设备，点击 **OK** 保存。到这里可以先停下，后续构建才会使用新签名。详见[华为自动签名说明](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto)。
+
+本机已备好工程级 `build-profile.json5`，它可能包含签名信息，已加入忽略规则。仅在新检出且缺少此文件时，复制 [build-profile.json5.example](build-profile.json5.example) 为同名去掉 `.example` 的文件。不要覆盖已签名的本地配置，也不要上传证书和密钥。
+
+## 后续真机检查
+
+启动后，[首页](entry/src/main/ets/pages/Index.ets) 通过 [C++ 原生库](entry/src/main/cpp/napi_init.cpp) 调用 `uname` 和 `sysconf`。若出现「原生调用成功」，可对照[之前的设备记录](../docs/03-windows.md)检查架构和内存页大小。点「重新检查」会再次读取并刷新时间。若提示失败，在 DevEco 的日志窗口筛选 `Launcher`。
+
+## 本地构建记录
+
+在本机 DevEco Studio 26 环境执行 `ohpm install` 和 `assembleHap`，调试构建通过。使用空签名模板在独立目录重建并检查了 HAP 的完整性、应用入口、页面字节码和 ARM64 动态库。未签名文件位于 `entry/build/default/outputs/default/entry-default-unsigned.hap`。编译器提示未使用 SDK 传入的 `--gcc-toolchain` 参数，已完成编译和链接。
+
+2026-12-23 首次真机验证。使用本地调试签名重新构建，安装并启动了 `com.yiyi.unitylauncher`。用 `uitest dumpLayout -b com.yiyi.unitylauncher` 核对首页显示「原生调用成功」、MOR-M2、OpenHarmony-7.0.0.130、API 26、aarch64 和 4096 字节。该次签名包的 SHA-256 为 `4e6185fab170b25e4c71d3bf900fb50d0690a20365d073493cf61e8d85f1d40a`。首次验证只覆盖 ArkUI 和 C++ 接口，后续按[项目路线图](../docs/01-roadmap.md)推进。

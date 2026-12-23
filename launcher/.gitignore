@@ -1,0 +1,21 @@
+# DevEco 将本机证书配置写入工程级 build-profile.json5。
+/build-profile.json5
+sign-config.json5
+local.properties
+*.p12
+*.p7b
+*.cer
+*.csr
+*.jks
+*.keystore
+*.pem
+*.key
+/signature/
+.idea/
+.hvigor/
+.preview/
+.cxx/
+build/
+oh_modules/
+node_modules/
+.DS_Store
