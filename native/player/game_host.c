@@ -94,6 +94,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     // IPC can still have its default 0x0 buffer geometry at this point.
     int width = atoi(surface_w), height = atoi(surface_h);
     int err = OH_NativeWindow_NativeWindowHandleOpt(window, SET_BUFFER_GEOMETRY, width, height);
+    if (!err) err = OH_NativeWindow_NativeWindowSetScalingModeV2(window, OH_SCALING_MODE_SCALE_TO_WINDOW_V2);
     if (!err) err = OH_NativeWindow_NativeWindowHandleOpt(window, GET_BUFFER_GEOMETRY, &height, &width);
     fprintf(stderr, "OHNativeWindow %dx%d rc=%d lib=%s\n", width, height, err, lib);
     if (err || width <= 0 || height <= 0) return "无法取得游戏窗口大小";

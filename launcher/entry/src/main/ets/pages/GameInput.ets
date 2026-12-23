@@ -34,9 +34,9 @@ export class GameInput {
     return true;
   }
 
-  mouse(event: MouseEvent, density: number): void {
-    this.x = Math.round(event.x * density);
-    this.y = Math.round(event.y * density);
+  mouse(event: MouseEvent, scaleX: number, scaleY: number): void {
+    this.x = Math.round(event.x * scaleX);
+    this.y = Math.round(event.y * scaleY);
     let action = this.buttons ? 2 : 7;
     const mask: number = event.button === MouseButton.Left ? 1 : event.button === MouseButton.Right ? 2 :
       event.button === MouseButton.Middle ? 4 : 0;

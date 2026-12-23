@@ -1,5 +1,5 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
-import { LengthMetrics } from '@kit.ArkUI';
+import { display, LengthMetrics, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import launcher from 'liblauncher.so';
 import { common } from '@kit.AbilityKit';
@@ -10,10 +10,15 @@ import { GameInput } from './GameInput';
 
 class GameSurface extends XComponentController {
   private started: boolean = false;
+  width: number = 1;
+  height: number = 1;
   ready: (id: string, rect: SurfaceRect) => void = () => {};
 
   onSurfaceChanged(id: string, rect: SurfaceRect): void {
-    if (this.started || rect.surfaceWidth < 1 || rect.surfaceHeight < 1) return;
+    if (rect.surfaceWidth < 1 || rect.surfaceHeight < 1) return;
+    this.width = rect.surfaceWidth;
+    this.height = rect.surfaceHeight;
+    if (this.started) return;
     this.started = true;
     this.ready(id, rect);
   }
@@ -38,6 +43,11 @@ struct Index {
   @State private pageSize: string = '—';
   @State private lastCheck: string = '';
   @State private gameTitle: string = '';
+  @State private fullscreen: boolean = false;
+  private previousWindow: window.WindowStatusType = window.WindowStatusType.UNDEFINED;
+  private playerWindow?: window.Window;
+  private bufferWidth: number = 0;
+  private bufferHeight: number = 0;
   private surface: GameSurface = new GameSurface();
   private input: GameInput = new GameInput();
   private session: string = '';
@@ -65,7 +75,8 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'assets' | 'wine' | 'native'): Promise<void> {
+  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'assets' | 'wine' | 'native',
+    fullscreen: boolean = false): Promise<void> {
     const comparison = mode === 'wine';
     this.testedId = game.id;
     this.testing = true;
@@ -76,6 +87,17 @@ struct Index {
           (line: string) => { this.result = line; });
       if (mode === 'native' && this.result.startsWith('通过')) {
         this.session = await launchParams(game, this.context);
+        if (fullscreen) {
+          const win = await window.getLastWindow(this.context);
+          // The first surface can still have its old size during maximize().
+          const screen = display.getDisplayByIdSync(win.getWindowProperties().displayId);
+          this.bufferWidth = Math.round(screen.width / 2);
+          this.bufferHeight = Math.round(screen.height / 2);
+          this.previousWindow = win.getWindowStatus();
+          await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
+          this.playerWindow = win;
+        }
+        this.fullscreen = fullscreen;
         this.gameTitle = game.title;
       }
     } catch (error) {
@@ -136,12 +158,33 @@ struct Index {
     }
   }
 
+  private async returnToLibrary(): Promise<void> {
+    this.gameTitle = '';
+    this.input.release();
+    const win = this.playerWindow;
+    if (!win) return;
+    this.playerWindow = undefined;
+    this.fullscreen = false;
+    try {
+      if (this.previousWindow === window.WindowStatusType.FLOATING) {
+        await win.recover();
+      } else if (this.previousWindow === window.WindowStatusType.MAXIMIZE) {
+        await win.maximize(window.MaximizePresentation.EXIT_IMMERSIVE);
+      }
+    } catch (error) {
+      hilog.warn(0, 'Launcher', 'Restore window: %{public}s', (error as Error).message);
+    }
+  }
+
   private startWindow(id: string, rect: SurfaceRect): void {
-    const rc = launcher.openWindow(id, this.session + '\n' + Math.round(rect.surfaceWidth) +
-      '\n' + Math.round(rect.surfaceHeight));
+    if (!this.fullscreen) {
+      this.bufferWidth = Math.round(rect.surfaceWidth);
+      this.bufferHeight = Math.round(rect.surfaceHeight);
+    }
+    const rc = launcher.openWindow(id, this.session + '\n' + this.bufferWidth + '\n' + this.bufferHeight);
     if (rc !== 0) {
       this.result = '游戏窗口创建失败 · ' + rc;
-      this.gameTitle = '';
+      this.returnToLibrary();
       return;
     }
     this.focusGame();
@@ -149,7 +192,7 @@ struct Index {
       const state = launcher.windowState();
       if (state !== 1) {
         clearInterval(this.poll);
-        this.gameTitle = '';
+        this.returnToLibrary();
         this.result = state < 0 ? '无法将窗口交给游戏进程' : sessionResult(this.session);
       }
     }, 400);
@@ -162,24 +205,43 @@ struct Index {
     }
   }
 
+  @Builder
+  playerBar() {
+    Row({ space: 8 }) {
+      Text(this.fullscreen ? 'ARM64' : this.gameTitle + '  ·  ARM64')
+        .fontSize(this.fullscreen ? 13 : 17).fontColor('#EDF5FF')
+        .id('gameInput').focusable(true).defaultFocus(true)
+        .onBlur(() => this.input.release())
+      if (!this.fullscreen) {
+        Blank()
+      }
+      Button('退出游戏').focusable(false).onClick(() => { launcher.closeWindow(); })
+        .fontSize(this.fullscreen ? 14 : 16).opacity(this.fullscreen ? 0.65 : 1)
+    }.padding(10)
+  }
+
   build() {
     if (this.gameTitle.length > 0) {
       Column() {
-        Row() {
-          Text(this.gameTitle + '  ·  ARM64').fontSize(17).fontColor('#EDF5FF').layoutWeight(1)
-            .id('gameInput').focusable(true).defaultFocus(true)
-            .onBlur(() => this.input.release())
-          Button('退出游戏').focusable(false).onClick(() => { launcher.closeWindow(); })
-        }.width('100%').padding(10)
-        Stack() {
-          XComponent({ id: 'game', type: XComponentType.SURFACE, controller: this.surface })
-            .width('100%').height('100%')
+        if (!this.fullscreen) {
+          this.playerBar()
         }
-        .width('100%').layoutWeight(1)
-        .onMouse((event: MouseEvent) => {
-          if (event.action === MouseAction.Press) this.focusGame();
-          this.input.mouse(event, this.getUIContext().vp2px(1));
-        })
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Stack() {
+            XComponent({ id: 'game', type: XComponentType.SURFACE, controller: this.surface })
+              .width('100%').height('100%')
+          }
+          .width('100%').height('100%')
+          .onMouse((event: MouseEvent) => {
+            if (event.action === MouseAction.Press) this.focusGame();
+            const density = this.getUIContext().vp2px(1);
+            this.input.mouse(event, density * this.bufferWidth / this.surface.width,
+              density * this.bufferHeight / this.surface.height);
+          })
+          if (this.fullscreen) {
+            this.playerBar()
+          }
+        }.width('100%').layoutWeight(1)
       }.width('100%').height('100%').backgroundColor('#101D2C')
       .onKeyPreIme((event: KeyEvent) => this.input.key(event))
       .onKeyEvent((event: KeyEvent) => this.input.key(event))
@@ -241,6 +303,10 @@ struct Index {
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
                   .onClick(() => this.testGame(game, 'native'))
+                Button('全屏启动 · 50%')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.testGame(game, 'native', true))
                 if (hasSteamPlugin(game)) {
                   Button('打开 HMDeck')
                     .id('steam-' + game.id)
@@ -272,7 +338,7 @@ struct Index {
                   .onClick(() => this.testGame(game, 'wine'))
               }
             }
-            Text('转换需额外空间，旧资源包升级时会展开资源文件。WineHua 会单独复制游戏。')
+            Text('全屏启动时，原生渲染宽高各减半。转换和 WineHua 副本需要额外存储空间。')
               .fontSize(13).fontColor('#A8BDD2')
             if (this.testedId === game.id) {
               Text(this.result).fontSize(14).lineHeight(21)
