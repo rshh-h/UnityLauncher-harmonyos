@@ -8,7 +8,7 @@ set(T "${CMAKE_CURRENT_BINARY_DIR}/portmaster")
 set(patch "${CMAKE_CURRENT_LIST_DIR}/portmaster-ohos.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
 foreach(f loader/so_loader.c loader/hybris_compat.c jni/fakejni.c jni/unityplayer.c
-          android/opensles.c thirdparty/libhybris/hybris/common/hooks.c)
+          android/opensles.c media/um_codec.c thirdparty/libhybris/hybris/common/hooks.c)
     configure_file("${R}/${f}" "${T}/${f}" COPYONLY)
 endforeach()
 execute_process(COMMAND patch -s -p1 -i "${patch}" WORKING_DIRECTORY "${T}"
@@ -33,9 +33,9 @@ add_library(player SHARED
     ${R}/android/log_shim.c ${R}/android/native_window.c
     ${R}/android/asset_manager.c ${R}/android/looper_input_sensor.c ${R}/android/choreographer.c
     ${R}/android/ndk_newer.c ${R}/android/media_ndk.c ${R}/android/egl_glue.c
-    ${R}/media/um_vpx.c ${R}/media/um_audio.c ${R}/media/um_format.c ${R}/media/um_codec.c
+    ${R}/media/um_vpx.c ${R}/media/um_audio.c ${R}/media/um_format.c ${T}/media/um_codec.c
     ${R}/media/um_extractor.c ${R}/media/um_webm.c ${R}/media/um_mp4.c ${R}/media/um_stubs.c
-    ${R}/media/um_surface.c ${CMAKE_CURRENT_LIST_DIR}/video.c
+    ${R}/media/um_surface.c ${CMAKE_CURRENT_LIST_DIR}/media.c
     ${H}/common/sysconf.c ${H}/common/hooks_shm.c ${H}/common/logging.c
     ${H}/common/legacy_properties/properties.c ${H}/common/legacy_properties/cache.c
     ${H}/common/legacy_properties/runtime_cache.c ${H}/properties/hybris_properties.c
@@ -45,7 +45,8 @@ target_include_directories(player PRIVATE "${CMAKE_CURRENT_LIST_DIR}" ${R}/loade
 target_compile_definitions(player PRIVATE UM_HAVE_MP4=1 _GNU_SOURCE _LARGEFILE64_SOURCE)
 target_compile_options(player PRIVATE -fvisibility=hidden -O2)
 target_link_libraries(player PRIVATE libhilog_ndk.z.so libnative_window.so libipc_capi.so libohaudio.so dl m EGL GLESv3 z)
-target_link_libraries(player PRIVATE libnative_media_core.so libnative_media_vdec.so libnative_media_codecbase.so)
+target_link_libraries(player PRIVATE libnative_media_core.so libnative_media_vdec.so
+                                    libnative_media_acodec.so libnative_media_codecbase.so)
 target_sources(launcher PRIVATE game_window.cpp)
 target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 target_link_libraries(launcher PRIVATE libnative_window.so libchild_process.so libipc_capi.so libhilog_ndk.z.so)
