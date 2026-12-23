@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(launcher LANGUAGES CXX)
+project(launcher LANGUAGES C CXX)
 
 if(DEFINED PACKAGE_FIND_FILE)
     include(${PACKAGE_FIND_FILE})
@@ -14,7 +14,13 @@ endif()
 target_link_options(launcher PRIVATE -Wl,--exclude-libs,libunity_harmony.a)
 target_link_libraries(launcher PRIVATE "${CORE}" libace_napi.z.so z)
 
-add_library(session SHARED mono_session.cpp)
+set(BRIDGE "${CMAKE_CURRENT_LIST_DIR}/../../../../../upstream/portmaster-unity/runtime/mono64")
+add_library(il2cpp SHARED "${BRIDGE}/il2cpp_mono.c")
+set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
+target_link_libraries(il2cpp PRIVATE dl pthread)
+
+add_library(session SHARED mono_session.cpp unity_bridge.cpp)
 target_compile_features(session PRIVATE cxx_std_17)
+target_include_directories(session PRIVATE "${BRIDGE}")
 target_include_directories(session SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../../../../.local/mono-build")
 target_link_libraries(session PRIVATE libhilog_ndk.z.so)

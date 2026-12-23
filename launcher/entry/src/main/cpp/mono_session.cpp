@@ -12,6 +12,8 @@
 #include <mono/metadata/mono-config.h>
 #include <mono/metadata/object.h>
 
+std::string TestUnityBridge(int fd, const std::string &version, const std::string &managed);
+
 namespace {
 void Record(int fd, const std::string &message)
 {
@@ -93,7 +95,10 @@ extern "C" __attribute__((visibility("default"))) void TestRuntime(NativeChildPr
     dup2(fd, STDERR_FILENO);
     dup2(fd, STDOUT_FILENO);
     setvbuf(stdout, nullptr, _IONBF, 0);
-    const std::string result = TestMono(fd, args.entryParams);
+    const std::string params(args.entryParams);
+    const auto split = params.find('\n');
+    const auto result = split == std::string::npos ? TestMono(fd, params)
+        : TestUnityBridge(fd, params.substr(0, split), params.substr(split + 1));
     Record(fd, "END " + result);
     close(fd);
 }

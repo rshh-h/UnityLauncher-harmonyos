@@ -1,0 +1,38 @@
+"""Prepare a local debug build from installed Unity Android support modules."""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import shutil
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'launcher/entry/src/main/resources/rawfile/players'
+
+
+def stage(version, android):
+    if not re.fullmatch(r'\d+\.\d+\.\d+[abfp]\d+', version):
+        raise ValueError('需要完整 Unity 版本')
+    base = android / 'Variations/il2cpp'
+    engine = (base / 'Release/Libs/arm64-v8a/libunity.so').read_bytes()
+    if (engine[:5] != b'\x7fELF\x02' or engine[18:20] != b'\xb7\0'
+            or (version.encode() + b'\0') not in engine):
+        raise ValueError(f'{version} 的版本字符串或 ARM64 架构不符')
+    managed = base / 'Managed'
+    modules = sorted(managed.glob('UnityEngine*.dll'))
+    if not (managed / 'UnityEngine.CoreModule.dll').is_file():
+        raise ValueError('缺少 UnityEngine.CoreModule.dll')
+    path = OUT / version
+    path.mkdir(parents=True, exist_ok=True)
+    if set(p.name for p in path.glob('*.dll')) - set(p.name for p in modules):
+        raise ValueError(f'发现遗留模块，请核查 {path}')
+    for src in modules:
+        shutil.copyfile(src, path / src.name)
+    print(version, len(modules), 'modules, libunity SHA-256', hashlib.sha256(engine).hexdigest())
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('version')
+    parser.add_argument('android_player', type=Path)
+    args = parser.parse_args()
+    stage(args.version, args.android_player)

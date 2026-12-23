@@ -1,17 +1,17 @@
-import { childProcessManager } from '@kit.AbilityKit';
+import { childProcessManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { Game, prepareManaged } from './Library';
 
-export async function checkRuntime(game: Game, cacheDir: string): Promise<string> {
+export async function checkRuntime(game: Game, context: common.UIAbilityContext, bridge: boolean): Promise<string> {
   if (game.backend !== 'mono' || !game.unity.startsWith('6000.0.')) {
     return '当前可用的 Mono 运行库仅匹配 Unity 6000.0 系列。';
   }
-  const managed = await prepareManaged(game, cacheDir);
-  const path = cacheDir + '/mono-' + game.id + '.log';
+  const managed = await prepareManaged(game, context.cacheDir, bridge ? context : undefined);
+  const path = context.cacheDir + (bridge ? '/bridge-' : '/mono-') + game.id + '.log';
   const report = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
   try {
     await childProcessManager.startNativeChildProcess('libsession.so:TestRuntime', {
-      entryParams: managed, fds: { report: report.fd }
+      entryParams: bridge ? game.unity + '\n' + managed : managed, fds: { report: report.fd }
     });
   } finally {
     fs.closeSync(report);

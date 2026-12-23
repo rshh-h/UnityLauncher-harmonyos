@@ -62,3 +62,16 @@
 - 应用更新后先重新激活所选目录的只读授权，再检查游戏指纹。子进程只读应用私有缓存中的 DLL。
 - 鸿蒙没有导出 Linux 版收集器预期的 `__data_start`、`pthread_cancel` 和 `pthread_setcancelstate`。链接时以数据区地址定义边界，按 GC 提供的选项关闭线程取消依赖，并要求链接无未解析符号。
 - 第一次清理在 `GC_destroy_thread_local → return_freelists` 崩溃。临时诊断证实同一线程已经由 GC 包装器登记，Mono 再登记返回 GC_DUPLICATE，退出时两个调用者重复注销，同一地址先后出现 flags 0、1，第二次读到了清理标记 0x1000。按 [GC 注册契约](https://github.com/Unity-Technologies/bdwgc/blob/1113fefc4ba0e895767ac780d84e9e456fd624db/include/gc.h#L1494-L1506)修正[注销归属](../native/mono-gc-ownership.patch)，保留完整清理流程，移除临时插桩后通过上表复测。
+
+## 真机验证 Unity 脚本接口
+
+2026-12-23 19:12–19:13。调试签名包 SHA-256 为 `f0f32cb763a22b47df0457b5fe737d69c7d291806a21a9b36587d876e4b3e371`。同一个 HAP 内依次点击 A、B、A 的「检查 Unity 接口」。使用[上游桥接源码](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/runtime/mono64/il2cpp_mono.c)和[本机测试入口](../launcher/entry/src/main/cpp/unity_bridge.cpp)。每轮调用结束后执行 Mono 清理，最后只剩启动器主进程。
+
+| 来源 | Android 播放器模块数 | 子进程枚举的程序集 | 核心模块 SHA-256 前缀 | 游戏主程序集 SHA-256 前缀 |
+| --- | --- | --- | --- | --- |
+| A · 6000.0.61f1 | 69 | 134 | 4cfe70da33508fc8 | e9048ef6a633970f |
+| B · 6000.0.83f1 | 72 | 289 | bde8ea2ecd2b22e4 | 5c107235aee18067 |
+
+设备缓存的 UnityEngine.CoreModule.dll 与对应 Android 模块完整哈希一致，Assembly-CSharp.dll 与 Windows 原件完整哈希一致。两个版本的 `il2cpp_domain_assembly_open` 均能打开游戏主程序集。通过 `il2cpp_runtime_invoke` 调用 UnityEngine.Vector3.Dot，输入 (1, 2, 3) 和 (4, 5, 6)，三次都返回 32。反向测试中，用 61f1 的模块指定 83f1，准备脚本在复制前拒绝。
+
+这里的 libil2cpp.so 实现了一组让播放器调用 Mono 的接口。未运行 Windows IL2CPP 游戏。宿主尚未装载 libunity.so，初始化记录为 0 个引擎内部调用。实际场景、图形、音频和插件仍需验证。已观察到 /proc/stat 访问警告和缓存调用优化不可用的提示。

@@ -1,4 +1,5 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { LengthMetrics } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import launcher from 'liblauncher.so';
 import { common } from '@kit.AbilityKit';
@@ -42,12 +43,14 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game, comparison: boolean = false): Promise<void> {
+  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'wine'): Promise<void> {
+    const comparison = mode === 'wine';
     this.testedId = game.id;
     this.testing = true;
     this.result = comparison ? '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
-      this.result = comparison ? await runComparison(this.context, game) : await checkRuntime(game, this.context.cacheDir);
+      this.result = comparison ? await runComparison(this.context, game) :
+        await checkRuntime(game, this.context, mode === 'bridge');
     } catch (error) {
       this.result = (comparison ? '对照启动失败 · ' : '运行检查失败 · ') + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
@@ -134,18 +137,22 @@ struct Index {
             Text('构建标识  ' + (game.build || game.id.substring(0, 16)))
               .fontSize(13).fontColor('#A8BDD2')
             Text(game.plan).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
-            Row({ space: 10 }) {
+            Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(8) } }) {
               if (game.backend === 'mono') {
-                Button('检查 Mono 运行环境')
+                Button('检查 Mono')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(game))
+                  .onClick(() => this.testGame(game, 'mono'))
+                Button('检查 Unity 接口')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.testGame(game, 'bridge'))
               }
               if (game.platform === 'Windows' && game.arch === 'x86_64') {
                 Button('WineHua 对照运行')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
-                  .onClick(() => this.testGame(game, true))
+                  .onClick(() => this.testGame(game, 'wine'))
               }
             }
             Text('对照需安装 WineHua，首次使用会在其 games 目录创建独立副本，约占一份游戏空间。')

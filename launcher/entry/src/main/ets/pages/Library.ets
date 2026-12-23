@@ -61,17 +61,37 @@ export async function verifySource(game: Game): Promise<void> {
 }
 
 // The child gets an app-owned snapshot, never a writable path to a game installation.
-export async function prepareManaged(game: Game, cacheDir: string): Promise<string> {
+export async function prepareManaged(game: Game, cacheDir: string,
+  player?: common.UIAbilityContext): Promise<string> {
   const managed = game.data + '/Managed';
   await verifySource(game);
-  const dst = cacheDir + '/' + game.id + '/Managed';
-  if (!fs.accessSync(dst)) {
-    fs.mkdirSync(dst, true);
+  const dst = cacheDir + '/' + game.id + (player ? '/Player/Managed' : '/Managed');
+  if (await fs.access(dst)) {
+    await fs.rmdir(dst);
+  }
+  await fs.mkdir(dst, true);
+  const folder = 'players/' + game.unity;
+  const modules: string[] = player ? await player.resourceManager.getRawFileList(folder) : [];
+  if (player && !modules.includes('UnityEngine.CoreModule.dll')) {
+    throw new Error('缺少 Unity ' + game.unity + ' 的 Android 播放器模块。');
   }
   const files = await fs.listFile(managed);
   for (const name of files) {
-    if (name.toLowerCase().endsWith('.dll')) {
+    if (name.toLowerCase().endsWith('.dll') && !modules.includes(name)) {
       await fs.copyFile(managed + '/' + name, dst + '/' + name);
+    }
+  }
+  if (player) {
+    for (const name of modules) {
+      const bytes = await player.resourceManager.getRawFileContent(folder + '/' + name);
+      const file = await fs.open(dst + '/' + name, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY);
+      try {
+        if (await fs.write(file.fd, bytes.buffer) !== bytes.byteLength) {
+          throw new Error('未完整写入 ' + name);
+        }
+      } finally {
+        await fs.close(file);
+      }
     }
   }
   return dst;

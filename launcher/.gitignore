@@ -11,6 +11,7 @@ local.properties
 *.pem
 *.key
 /signature/
+/entry/src/main/resources/rawfile/players/
 .idea/
 .hvigor/
 .preview/
