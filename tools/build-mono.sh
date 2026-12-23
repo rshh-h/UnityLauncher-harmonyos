@@ -38,6 +38,12 @@ if [ ! -f config.status ]; then
         --disable-btls --with-monotouch=no --disable-parallel-mark --with-sgen=no \
         --enable-boehm --disable-static > ../configure.log 2>&1
 fi
+# Reapply the loader change to a clean copy on incremental builds, too.
+loader=mono/metadata/loader.c
+if [ "$root/native/mono-display.patch" -nt "$loader" ] || ! grep -q OH_UNITY_PRIMARY_DISPLAY "$loader"; then
+    patch -s -o "$loader.next" "$src/$loader" < "$root/native/mono-display.patch"
+    mv "$loader.next" "$loader"
+fi
 for d in external/bdwgc mono/culture mono/eglib mono/arch mono/utils mono/cil mono/zlib mono/sgen mono/metadata mono/mini mono/native support; do
     test -f "$d/Makefile" || continue
     case "$d" in

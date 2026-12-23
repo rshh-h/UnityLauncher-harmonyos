@@ -247,3 +247,14 @@ B 在 22:59–23:08 从下载目录重新生成资源，转换 528 / 560 个着�
 第 1 槽在长椅存档前为 64538 字节，休息后为 65202 字节，保存退出后为 65222 字节。第 2 槽仍显示国王山道 14M，文件大小 64538 字节、修改时间 22:32。核对应用内两份游戏记录与[首次报告](windows-reports.json)一致。另从下载目录重新读取 A、B 的 globalgamemanagers 和首次记录中的 19、106 个脚本 DLL，127 个摘要全部与原值相符。未比较所有资源的完整内容。
 
 这轮通过了 S1 的跨场景、重开及 S2 的失败隔离检查。B 尚未在原生路径进入可操作场景。
+
+## 真机验证 主显示器
+
+2026-12-24，签名包 `80dee66ba337d9244e5b91da6c538a373d871a147faeb5848d2b8619f7e5e1d8`。B 的报错提到 GetDisplayInfoForPoint。实际调用者是 CameraResolution.SanitizeSavedResolution，调用的属性为 Screen.mainWindowDisplayInfo。核对本机两版 Android CoreModule，属性体都直接抛出 NotSupportedException。B 的 Package/Game_Data/Managed 中该模块 SHA-256 和签名包内 6000.0.83f1 的模块相同。
+
+[Mono 编译补丁](../native/mono-display.patch)在宿主已注册显示器接口时，将对应程序集、命名空间、类型和方法签名匹配的 getter 交给[桌面接口](../native/player/desktop.c)。UnityEngine.Device 下的转发方法保持原状。两个版本的 DisplayInfo 都按顺序存放句柄、宽高、刷新率分数、工作区和托管名称引用，ARM64 共 48 字节。升级播放器时需重新核对元数据和字段布局。构建时需重跑 [build-mono.sh](../tools/build-mono.sh)。
+
+- B 进程 51482 在 1560 × 1040 窗口运行，三次查询均由鸿蒙主屏返回 3120 × 2080、120 Hz，工作区原点 (0, 0)，宽高 3120 × 2080。之前的显示器异常消失，初始化继续到 user32.dll 的 GetActiveWindow。另有 steam_api64 缺失。13 帧后退出。
+- A 进程 52034 使用同一签名包，显示中文标题和 1.5.12620，00:31:44 退出，共 3349 帧。
+
+只验证了内置主显示器。尚未覆盖跨屏拖动、枚举显示器布局和外接显示器。此变更没有修改游戏目录、游戏程序集或 Unity 播放器二进制。

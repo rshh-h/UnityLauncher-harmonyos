@@ -1,0 +1,18 @@
+--- a/mono/metadata/loader.c
++++ b/mono/metadata/loader.c
+@@ -1094,0 +1095,15 @@
++	/* Unity's Android getter has a managed PlatformNotSupported stub, not
++	 * an icall. Bind the desktop host before choosing the method layout.
++	 * The facade in UnityEngine.Device must remain a normal managed call. */
++	if (G_UNLIKELY (!strcmp (m_class_get_name (klass), "Screen")) &&
++	    !strcmp (m_class_get_name_space (klass), "UnityEngine") &&
++	    image->assembly_name && !strcmp (image->assembly_name, "UnityEngine.CoreModule") &&
++	    !strcmp (mono_metadata_string_heap (image, cols [MONO_METHOD_NAME]), "get_mainWindowDisplayInfo") &&
++	    g_getenv ("OH_UNITY_PRIMARY_DISPLAY")) {
++		/* Both packaged Unity 6000.0 modules declare static () -> DisplayInfo. */
++		static const unsigned char display_sig [] = { 0, 0, MONO_TYPE_VALUETYPE, 0x85, 0x9c };
++		const char *p = mono_metadata_blob_heap (image, cols [MONO_METHOD_SIGNATURE]);
++		if (mono_metadata_decode_blob_size (p, &p) == sizeof (display_sig) && !memcmp (p, display_sig, sizeof (display_sig)))
++			cols [MONO_METHOD_IMPLFLAGS] |= METHOD_IMPL_ATTRIBUTE_INTERNAL_CALL;
++	}
++

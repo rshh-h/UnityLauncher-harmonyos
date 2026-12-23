@@ -2,9 +2,51 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <window_manager/oh_display_manager.h>
 
 typedef void (*fnptr)(void);
 extern void ua_add_internal_call(const char *name, fnptr fn);
+typedef struct _MonoString MonoString;
+extern MonoString *il2cpp_string_new(const char *);
+
+// Sequential UnityEngine.DisplayInfo in the two Unity 6000.0 ARM64 modules.
+struct display_info {
+    uint64_t handle;
+    int32_t width, height;
+    uint32_t numerator, denominator;
+    int32_t x, y, work_width, work_height;
+    MonoString *name;
+};
+_Static_assert(sizeof(struct display_info) == 48, "Unity 6 display layout");
+
+static struct display_info main_display(void)
+{
+    NativeDisplayManager_DisplayInfo *screen = NULL;
+    NativeDisplayManager_Rect *area = NULL;
+    struct display_info out = { .denominator = 1 };
+    if (OH_NativeDisplayManager_CreatePrimaryDisplay(&screen) != DISPLAY_MANAGER_OK) {
+        fprintf(stderr, "Cannot query primary display\n");
+        return out;
+    }
+    out.handle = screen->id;
+    out.width = screen->width;
+    out.height = screen->height;
+    out.numerator = screen->refreshRate;
+    out.name = il2cpp_string_new(screen->name);
+    out.work_width = screen->availableWidth;
+    out.work_height = screen->availableHeight;
+    if (OH_NativeDisplayManager_CreateAvailableArea(screen->id, &area) == DISPLAY_MANAGER_OK) {
+        out.x = area->left;
+        out.y = area->top;
+        out.work_width = area->width;
+        out.work_height = area->height;
+        OH_NativeDisplayManager_DestroyAvailableArea(area);
+    }
+    OH_NativeDisplayManager_DestroyDisplay(screen);
+    fprintf(stderr, "Unity primary display %dx%d %u Hz work %d,%d %dx%d\n",
+            out.width, out.height, out.numerator, out.x, out.y, out.work_width, out.work_height);
+    return out;
+}
 
 // Unity 6000.0 OutStringMarshaller copies a UTF-16 ManagedSpanWrapper and
 // releases its pointer through BindingsAllocator.Free. Allocate with its partner.
@@ -39,6 +81,10 @@ static void get_streaming(struct span *out) { path(out, streaming_path, "/Stream
 __attribute__((visibility("default")))
 void il2cpp_add_internal_call(const char *name, fnptr fn)
 {
+    if (!strcmp(name, "UnityEngine.Screen::get_currentResolution_Injected")) {
+        ua_add_internal_call("UnityEngine.Screen::get_mainWindowDisplayInfo", (fnptr)main_display);
+        setenv("OH_UNITY_PRIMARY_DISPLAY", "1", 1);
+    }
     if (getenv("OH_GAME_DATA")) {
         if (!strcmp(name, "UnityEngine.Bindings.BindingsAllocator::Malloc")) {
             bindings_alloc = (void *(*)(int32_t))fn;

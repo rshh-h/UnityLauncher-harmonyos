@@ -19,7 +19,7 @@ set_source_files_properties("${BRIDGE}/il2cpp_mono.c" PROPERTIES
 add_library(il2cpp SHARED "${BRIDGE}/il2cpp_mono.c"
     "${CMAKE_CURRENT_LIST_DIR}/../../../../../native/player/desktop.c")
 set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
-target_link_libraries(il2cpp PRIVATE dl pthread)
+target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)
 
 add_library(session SHARED mono_session.cpp unity_bridge.cpp)
 target_compile_features(session PRIVATE cxx_std_17)
