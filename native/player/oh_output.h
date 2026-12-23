@@ -49,6 +49,10 @@ static SLresult player_realize(obj *o)
     if (!r) r = OH_AudioStreamBuilder_SetChannelCount(b, spec->channels);
     if (!r) r = OH_AudioStreamBuilder_SetSampleFormat(b, format);
     if (!r) r = OH_AudioStreamBuilder_SetRendererInfo(b, AUDIOSTREAM_USAGE_GAME);
+    // Keep the device callback aligned with the mixer. Large callbacks can
+    // drain repeated buffers while Unity’s DSP clock advances only one block.
+    if (!r) r = OH_AudioStreamBuilder_SetLatencyMode(b, AUDIOSTREAM_LATENCY_MODE_FAST);
+    if (!r) r = OH_AudioStreamBuilder_SetFrameSizeInCallback(b, spec->samples);
     if (!r) r = OH_AudioStreamBuilder_SetRendererWriteDataCallback(b, write_pcm, o);
     if (!r) r = OH_AudioStreamBuilder_GenerateRenderer(b, &o->p.dev);
     if (b) OH_AudioStreamBuilder_Destroy(b);
