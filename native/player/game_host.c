@@ -1,5 +1,6 @@
 #include <native_window/external_window.h>
 #include <native_vsync/native_vsync.h>
+#include <qos/qos.h>
 #include <window_manager/oh_display_manager.h>
 #include <GLES3/gl3.h>
 #include <dlfcn.h>
@@ -104,6 +105,13 @@ static void swapped(void *unused, int ok)
         fprintf(stderr, "NativeVSync period %lld ns\n", period);
     }
     if (n == 1) {
+        // The first successful swap identifies the actual rendering thread.
+        QoS_Level before = QOS_DEFAULT, after = QOS_DEFAULT;
+        int had_qos = !OH_QoS_GetThreadQoS(&before);
+        int rc = OH_QoS_SetThreadQoS(QOS_USER_INTERACTIVE);
+        int got_qos = !OH_QoS_GetThreadQoS(&after);
+        fprintf(stderr, "[render] QoS tid=%d previous=%d requested=%d rc=%d current=%d\n",
+                gettid(), had_qos ? (int)before : -1, (int)QOS_USER_INTERACTIVE, rc, got_qos ? (int)after : -1);
         fprintf(stderr, "GPU %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
         const char *ext = (const char *)glGetString(GL_EXTENSIONS);
         if (ext) fprintf(stderr, "GLES buffer_storage=%d framebuffer_fetch=%d timer_query=%d\n",
