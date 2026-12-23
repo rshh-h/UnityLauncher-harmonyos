@@ -2,7 +2,7 @@
 
 玩家只有 PC 版 Unity 游戏成品。目标是用同一个启动器在鸿蒙 PC 上导入、切换、运行多款游戏，尽量让引擎和游戏逻辑直接在本机处理器上执行，改善实际游玩时的流畅度。
 
-**当前进度**　[鸿蒙 PC 工程](launcher/README.md)已使用本地调试签名，真机验证 ArkUI 调用 ARM64 原生库成功。已获授权在目标 PC 验证两款游戏。S0 已真机验证[两款 Windows 游戏的导入](docs/03-windows.md)。[两个样本的类库和 ARM64 Mono JIT 验证通过](docs/03-windows.md#真机验证-mono-子进程)。尚未进入游戏场景或取得性能数据。
+**当前进度**　[鸿蒙 PC 工程](launcher/README.md)已签名并安装。S0 已真机验证[两款 Windows 游戏的导入](docs/03-windows.md)和[ARM64 Mono JIT](docs/03-windows.md#真机验证-mono-子进程)。[兼容层对照](docs/04-comparison.md)中，启动器可通过 WineHua 打开《空洞骑士》并读档。《潜水员戴夫》在 WineHua 退出，另从 HMDeck 的 Steam 进入了水下教学。原生播放和性能改善尚待验证。
 
 [路线图与验收](docs/01-roadmap.md) · [运行架构](docs/02-architecture.md) · [Windows 样本记录](docs/03-windows.md) · [协作约定](AGENTS.md)
 
@@ -24,7 +24,7 @@
 
 玩家选择本地游戏，看到兼容情况，进入可操控的场景。退出后可以切到另一款游戏，再回到第一款继续玩。若无法运行，启动器解释具体原因并保留已能运行的游戏。
 
-现有对照候选是 [WineHua](https://github.com/winehua/WineHua)，它在 ARM64 上通过 Box64 运行 Windows x86-64 程序。目标游戏在该路径上能否运行、哪里慢，都要实测。若没有可比的对照数据，只报告本机表现。
+现有对照环境是 [WineHua](https://github.com/winehua/WineHua)，它在 ARM64 上通过 Box64 运行 Windows x86-64 程序。若没有可比的对照数据，只报告本机表现。
 
 ## 本轮要定的边界
 

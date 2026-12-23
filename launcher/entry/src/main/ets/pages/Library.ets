@@ -43,19 +43,27 @@ export function loadLibrary(filesDir: string): Game[] {
   return JSON.parse(fs.readTextSync(path)) as Game[];
 }
 
-// The child gets an app-owned snapshot, never a writable path to a game installation.
-export async function prepareManaged(game: Game, cacheDir: string): Promise<string> {
-  const managed = game.data + '/Managed';
+export async function verifyBuild(game: Game, dir: string): Promise<void> {
+  const raw = await taskpool.execute(readLibrary, dir) as string;
+  const scan = JSON.parse(raw) as Scan;
+  if (!scan.games.some((item: Game) => item.id === game.id && item.dir === dir && item.exe === game.exe)) {
+    throw new Error(scan.errors.join(' · ') || '发行文件已变化，请重新选择目录。');
+  }
+}
+
+export async function verifySource(game: Game): Promise<void> {
   const policy: fileShare.PolicyInfo = { uri: game.sourceUri, operationMode: fileShare.OperationMode.READ_MODE };
   const persistent = await fileShare.checkPersistentPermission([policy]);
   if (persistent[0]) {
     await fileShare.activatePermission([policy]);
   }
-  const raw = await taskpool.execute(readLibrary, game.dir) as string;
-  const scan = JSON.parse(raw) as Scan;
-  if (!scan.games.some((item: Game) => item.id === game.id)) {
-    throw new Error(scan.errors.join(' · ') || '发行文件已变化，请重新选择目录。');
-  }
+  await verifyBuild(game, game.dir);
+}
+
+// The child gets an app-owned snapshot, never a writable path to a game installation.
+export async function prepareManaged(game: Game, cacheDir: string): Promise<string> {
+  const managed = game.data + '/Managed';
+  await verifySource(game);
   const dst = cacheDir + '/' + game.id + '/Managed';
   if (!fs.accessSync(dst)) {
     fs.mkdirSync(dst, true);

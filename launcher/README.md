@@ -28,6 +28,10 @@ tools/build-mono.sh
 
 本机已备好工程级 `build-profile.json5`，它可能包含签名信息，已加入忽略规则。仅在新检出且缺少此文件时，复制 [build-profile.json5.example](build-profile.json5.example) 为同名去掉 `.example` 的文件。不要覆盖已签名的本地配置，也不要上传证书和密钥。
 
+## 运行 Windows 对照
+
+在已配置 WineHua 的鸿蒙 PC 上，选中原始游戏目录，点「WineHua 对照运行」。首次需要单独授权其下载目录里的 games 文件夹，并额外保留一份游戏的空间。原件目录仍然只读。两个游戏实测副本共约 10.2 GB。若系统已受理启动请求，仍须进入游戏窗口检查结果。已知可玩范围及缺失项见[真机对照](../docs/04-comparison.md)。
+
 ## 后续真机检查
 
 启动后，[首页](entry/src/main/ets/pages/Index.ets) 通过 [C++ 原生库](entry/src/main/cpp/napi_init.cpp) 调用 `uname` 和 `sysconf`。若出现「原生调用成功」，可对照[之前的设备记录](../docs/03-windows.md)检查架构和内存页大小。点「重新检查」会再次读取并刷新时间。若提示失败，在 DevEco 的日志窗口筛选 `Launcher`。

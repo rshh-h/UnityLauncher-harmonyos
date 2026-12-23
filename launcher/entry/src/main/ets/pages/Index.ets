@@ -4,6 +4,7 @@ import launcher from 'liblauncher.so';
 import { common } from '@kit.AbilityKit';
 import { Game, loadLibrary, importFolder } from './Library';
 import { checkRuntime } from './Runtime';
+import { runComparison } from './Comparison';
 
 @Entry
 @Component
@@ -41,14 +42,14 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game): Promise<void> {
+  private async testGame(game: Game, comparison: boolean = false): Promise<void> {
     this.testedId = game.id;
     this.testing = true;
-    this.result = '正在独立进程中检查…';
+    this.result = comparison ? '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
-      this.result = await checkRuntime(game, this.context.cacheDir);
+      this.result = comparison ? await runComparison(this.context, game) : await checkRuntime(game, this.context.cacheDir);
     } catch (error) {
-      this.result = '运行检查失败 · ' + (error as Error).message;
+      this.result = (comparison ? '对照启动失败 · ' : '运行检查失败 · ') + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
     } finally {
       this.testing = false;
@@ -133,15 +134,25 @@ struct Index {
             Text('构建标识  ' + (game.build || game.id.substring(0, 16)))
               .fontSize(13).fontColor('#A8BDD2')
             Text(game.plan).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
-            if (game.backend === 'mono') {
-              Button('检查 Mono 运行环境')
-                .enabled(!this.testing && !this.scanning)
-                .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                .onClick(() => this.testGame(game))
-              if (this.testedId === game.id) {
-                Text(this.result).fontSize(14).lineHeight(21)
-                  .fontColor(this.result.startsWith('通过') ? '#50E3C2' : '#FFCC9B')
+            Row({ space: 10 }) {
+              if (game.backend === 'mono') {
+                Button('检查 Mono 运行环境')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.testGame(game))
               }
+              if (game.platform === 'Windows' && game.arch === 'x86_64') {
+                Button('WineHua 对照运行')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
+                  .onClick(() => this.testGame(game, true))
+              }
+            }
+            Text('对照需安装 WineHua，首次使用会在其 games 目录创建独立副本，约占一份游戏空间。')
+              .fontSize(13).fontColor('#A8BDD2')
+            if (this.testedId === game.id) {
+              Text(this.result).fontSize(14).lineHeight(21)
+                .fontColor(this.result.startsWith('通过') ? '#50E3C2' : '#FFCC9B')
             }
           }
           .alignItems(HorizontalAlign.Start)
@@ -190,7 +201,7 @@ struct Index {
         .borderRadius(22)
         .backgroundColor('#132336')
 
-        Text('当前版本支持识别游戏，尚未接入 Unity 播放器。')
+        Text('原生路径已接入 Mono 检查。WineHua 使用 Windows 兼容层。')
           .fontSize(14)
           .lineHeight(22)
           .fontColor('#A8BDD2')
