@@ -12,6 +12,7 @@ androiddata = { path = "../.local/setup-rs/crates/androiddata" }
 convert = { path = "../.local/setup-rs/crates/convert" }
 check = { path = "../.local/setup-rs/crates/check" }
 port = { path = "../.local/setup-rs/crates/port" }
+pkgzip = { path = "../.local/setup-rs/crates/pkgzip" }
 serde_json = "1"
 sha2 = "0.10"
 

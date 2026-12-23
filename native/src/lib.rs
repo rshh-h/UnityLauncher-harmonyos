@@ -1,3 +1,4 @@
+mod catalog;
 mod prepare;
 use check::{asm, route};
 use serde_json::{json, Value};

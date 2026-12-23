@@ -150,3 +150,17 @@ B 首次打包失败。两个扩展包各有 2 GiB 上限，[上游分配代码]
 4. 20:26:11，启动器的退出按钮正常结束 PID 2972，UnityMain 报告 15284 帧。返回游戏库，重新启动同一游戏。PID 21995 识别第 1 槽国王山道，另三槽为空。选择第 1 槽后重新进入起点，跳过了新游戏的校准和序章。user1.dat 与版本副本各 64538 字节，另有两份自动备份。未读取或写入兼容层存档。
 
 原生验证的限制包括 H.264 过场无法解码、FMOD 无输出、场景日志出现 PlayMaker 缺失提示。键鼠通过仅说明当前场景，未覆盖滚轮、输入法和手柄。
+
+## 真机验证 桌面资源目录
+
+2026-12-23 20:29–20:45，针对 Unity 6000.0 的 Windows 成品。按 StreamingAssets/aa/settings.json 选择 Addressables 桌面目录，其他游戏保留播放器的归档方式。两个版本都使用 ARM64 Mono 和 Unity。现有包从已校验的 APK 和 OBB 中导出 StreamingAssets，新包在转换时直接生成。仅在应用副本中保留读文件所需的 EXE、插件和散装数据。转换阶段不执行这些 Windows 文件。
+
+| 测试 | 证据与结果 |
+| --- | --- |
+| B 路径 | Unity 桥的两个路径接口返回应用私有目录。原始 Windows 资源直接供给 Android 播放器时，出现 8534 条目标平台错误。换成已转换的文件和匹配的目录后不再出现 |
+| B 资源清单 | 一项 m_BundleSize 仍是 266243，转换结果为 268513 字节。保留上游生成的 CRC，在[生成清单时](../native/src/catalog.rs)统计转换产物的实际字节数。共更新 2283 个长度。独立读取 83430 条目录记录，核实 3981 个本地 bundle 名称和长度，0 个不符 |
+| B 运行 | PID 30050 开始加载 CameraResolution，先前的 ValidateBundleFile Failed、File Check Failed 和 EXE 缺失不再出现。补齐发行版插件后，PID 31287 请求 SteamAPI_RestartAppIfNecessary，因缺少兼容的 steam_api64 接口退出 |
+| A 回归 | 全部游戏都采用桌面布局时，A 的 DesktopPlatform 也尝试调用 Windows 插件，随后语言初始化失败。恢复普通资源的归档布局。20:44，PID 33515 重开后可见中文主菜单及原有第 1 槽。此前有一次切换读到 0 × 0 窗口，尚需单独修正 |
+| 同包验证 | SHA-256 为 `9492ab3afecb06a98c0e58df9c7692886063381d768612239a49bb0e1ea2cd3c`。A 使用 archives，B 使用 desktop，均为 2090 × 1210。B 的 PID 34130 再次停在同一 Steam 接口，11 帧后退出 |
+
+保留游戏原有的启动、资源检查和商店逻辑。Windows DLL 存在不代表鸿蒙进程能调用。按 [Steamworks 初始化说明](https://partner.steamgames.com/doc/sdk/api?l=schinese)，应让正式客户端建立游戏上下文。B 尚未通过原生游玩。另有 Screen.GetDisplayInfoForPoint、视频解码、声音和着色器未完成。桌面路径适配只验证了此版本的 JSON 目录与旧缓存迁移，其他资源布局、二进制目录以及新导入的直接展开流程需要另测。

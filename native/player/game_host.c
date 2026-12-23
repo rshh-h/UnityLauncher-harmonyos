@@ -53,7 +53,9 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *root = strtok_r(NULL, "\n", &context);
     char *version = strtok_r(NULL, "\n", &context);
     char *bid = strtok_r(NULL, "\n", &context);
-    if (!dir || !root || !version || !bid) return "启动参数缺失";
+    char *layout = strtok_r(NULL, "\n", &context);
+    if (!dir || !root || !version || !bid || !layout) return "启动参数缺失";
+    int loose = !strcmp(layout, "desktop");
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
     char managed[PATH_MAX], lib[PATH_MAX], meta[128];
     snprintf(log, sizeof log, "%s/game.log", dir);
@@ -66,7 +68,8 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     fprintf(stderr, "Unity %s, child %d\n", version, getpid());
     snprintf(apk, sizeof apk, "%s/Package/Game.apk", root);
     snprintf(pack, sizeof pack, "%s/Package", root);
-    snprintf(managed, sizeof managed, "%s/Package/Managed", root);
+    snprintf(managed, sizeof managed, "%s/Package/%sManaged", root, loose ? "Game_Data/" : "");
+    fprintf(stderr, "Asset layout: %s\n", layout);
     snprintf(data, sizeof data, "%s/User", root);
     snprintf(files, sizeof files, "%s/User/files", root);
     snprintf(meta, sizeof meta, "unity.build-id=%s", bid);
@@ -91,6 +94,12 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     setenv("SO_PROP_ro_build_version_sdk", "30", 1);
     setenv("SO_PROP_ro_build_version_release", "11", 1);
     setenv("UA_MONO64_MANAGED", managed, 1);
+    if (loose) {
+        char desktop[PATH_MAX];
+        snprintf(desktop, sizeof desktop, "%s/Package/Game_Data", root);
+        if (access(desktop, R_OK)) return "缺少桌面游戏数据";
+        setenv("OH_GAME_DATA", desktop, 1);
+    }
     // The bridge looks for System.Native and MonoPosixHelper beside this file.
     char runtime[PATH_MAX];
     snprintf(runtime, sizeof runtime, "%s/libmonoboehm-2.0.so", lib);

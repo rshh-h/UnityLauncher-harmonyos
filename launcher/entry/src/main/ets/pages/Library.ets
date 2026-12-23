@@ -115,6 +115,49 @@ export async function prepareEngine(context: common.UIAbilityContext, game: Game
   return dir;
 }
 
+// Desktop scripts use System.IO on StreamingAssets and side files beside Managed.
+// Keep the entire tree in the sandbox. Never hand the engine a live installation path.
+export async function stageDesktopData(root: string, game: Game): Promise<void> {
+  const target = root + '/Package/Game_Data';
+  // Some desktop launchers read their own version information from the PE.
+  // It stays a regular data file. Only the packaged ARM64 runtime is executed.
+  if (!/^[^/]+\.exe$/i.test(game.exe)) throw new Error('无效的启动文件名');
+  const exe = root + '/Package/' + game.exe;
+  if (!(await fs.access(exe))) {
+    await fs.copyFile(game.dir + '/' + game.exe, exe + '.tmp');
+    await fs.rename(exe + '.tmp', exe);
+  }
+  if (!(await fs.access(target + '/StreamingAssets'))) throw new Error('缺少桌面资源目录');
+  if (await fs.access(game.data + '/Plugins') && !(await fs.access(target + '/Plugins'))) {
+    const temp = root + '/copy-plugins';
+    if (await fs.access(temp)) await fs.rmdir(temp);
+    await fs.mkdir(temp);
+    await fs.copyDir(game.data + '/Plugins', temp);
+    await fs.rename(temp + '/Plugins', target + '/Plugins');
+    await fs.rmdir(temp);
+  }
+  if (await fs.access(target + '/Managed')) return;
+  for (const name of await fs.listFile(game.data)) {
+    if (name.startsWith('.') || ['StreamingAssets', 'Managed', 'Plugins', 'Resources', 'Mono', 'MonoBleedingEdge',
+      'il2cpp_data', 'UnitySubsystems', 'GI'].includes(name)) continue;
+    // Serialized engine data is already in the verified player archives.
+    if (/^(globalgamemanagers|resources|level\d+|sharedassets\d+)(\.(assets|resS|resource))*$/.test(name)) continue;
+    const src = game.data + '/' + name;
+    const stat = await fs.lstat(src);
+    if (stat.isDirectory()) {
+      await fs.copyDir(src, target);
+    } else if (stat.isFile()) {
+      await fs.copyFile(src, target + '/' + name);
+    }
+  }
+  const pending = root + '/install-modules';
+  if (await fs.access(pending)) await fs.rmdir(pending);
+  await fs.mkdir(pending);
+  await fs.copyDir(root + '/Package/Managed', pending);
+  await fs.rename(pending + '/Managed', target + '/Managed');
+  await fs.rmdir(pending);
+}
+
 export async function stageAssets(context: common.UIAbilityContext, game: Game): Promise<string> {
   await verifySource(game);
   if (!/^6000\.0\.\d+f\d+$/.test(game.unity) || game.backend !== 'mono' || !/^[\da-f]{64}$/.test(game.id)) {

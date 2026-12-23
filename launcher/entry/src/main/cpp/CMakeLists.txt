@@ -14,7 +14,10 @@ endif()
 target_link_libraries(launcher PRIVATE converter libace_napi.z.so z)
 
 set(BRIDGE "${CMAKE_CURRENT_LIST_DIR}/../../../../../upstream/portmaster-unity/runtime/mono64")
-add_library(il2cpp SHARED "${BRIDGE}/il2cpp_mono.c")
+set_source_files_properties("${BRIDGE}/il2cpp_mono.c" PROPERTIES
+    COMPILE_DEFINITIONS il2cpp_add_internal_call=ua_add_internal_call)
+add_library(il2cpp SHARED "${BRIDGE}/il2cpp_mono.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../../native/player/desktop.c")
 set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
 target_link_libraries(il2cpp PRIVATE dl pthread)
 

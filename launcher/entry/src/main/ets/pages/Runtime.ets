@@ -1,7 +1,7 @@
 import { childProcessManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import launcher from 'liblauncher.so';
-import { Game, prepareEngine, prepareManaged, stageAssets } from './Library';
+import { Game, prepareEngine, prepareManaged, stageAssets, stageDesktopData } from './Library';
 
 interface PackageInfo {
   build_id: string;
@@ -14,10 +14,13 @@ export async function launchParams(game: Game, context: common.UIAbilityContext)
   if (game.unity !== pack.unity_version || !pack.build_id) {
     throw new Error('播放器与资源包版本不符');
   }
+  // Keep Unity's normal archive layout unless desktop Addressables needs a filesystem.
+  const desktop = await fs.access(game.data + '/StreamingAssets/aa/settings.json');
+  if (desktop) await stageDesktopData(root, game);
   const dir = await prepareEngine(context, game);
   const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
   fs.closeSync(log);
-  return [dir, root, game.unity, pack.build_id].join('\n');
+  return [dir, root, game.unity, pack.build_id, desktop ? 'desktop' : 'archives'].join('\n');
 }
 
 export function sessionResult(params: string): string {
