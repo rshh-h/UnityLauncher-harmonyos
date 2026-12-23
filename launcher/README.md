@@ -4,7 +4,7 @@
 
 当前应用叫「Unity 游戏启动器」，包名为 `com.yiyi.unitylauncher`。按现有 PC 配置，目标和最低版本均为 HarmonyOS SDK 26.0.0，设备类型为 `2in1`，仅编译 `arm64-v8a`。使用系统文件夹选择器和 FILE_ACCESS_PERSIST 记录已选目录的只读授权。
 
-## 构建识别库
+## 构建识别与资源转换库
 
 从仓库根目录执行以下命令。本机已配好工程内的 Rust 工具链，新环境需要安装 Rust 和目标 `aarch64-unknown-linux-ohos`。脚本默认使用 macOS DevEco Studio 的 SDK，可通过 `DEVECO_SDK_HOME` 指定包含 default 的 SDK 目录。
 
@@ -15,7 +15,9 @@ tools/build-core.sh --locked
 tools/build-mono.sh
 ```
 
-首次检出时，若缺少工程级配置，按下文复制空签名模板。DevEco 同步并构建 entry。Rust 识别逻辑变化后先重建识别库。[Mono 构建脚本](../tools/build-mono.sh)需要 Git、rsync、autoconf、automake、libtool、make 和 DevEco SDK 的 LLVM。输出位于本机忽略目录。目标为 HarmonyOS ARM64，使用 Unity 的 [6000.0 Mono 源码](https://github.com/Unity-Technologies/mono/tree/e3f5e86f047452d5ae757c195490df0059418621)及其固定的 GC 和 corefx 依赖。切换 Mono 源码或补丁时用新的构建目录。
+首次检出时，若缺少工程级配置，按下文复制空签名模板。DevEco 同步并构建 entry。Rust 逻辑变化后先重建转换库。[转换库准备脚本](../tools/prepare-converter.py)需要 Python 3、curl、rsync 和 tar。脚本按上游指定版本下载并核验 Unity HLSLcc 和 UnityPy 资源结构数据库，保留它们的许可文件。只在 .local 内的副本中将外部命令改为库调用，使用鸿蒙 libc++。Cargo 的路径依赖指向生成的副本，首次构建请用上面的脚本。
+
+[Mono 构建脚本](../tools/build-mono.sh)需要 Git、rsync、autoconf、automake、libtool、make 和 DevEco SDK 的 LLVM。输出位于本机忽略目录。目标为 HarmonyOS ARM64，使用 Unity 的 [6000.0 Mono 源码](https://github.com/Unity-Technologies/mono/tree/e3f5e86f047452d5ae757c195490df0059418621)及其固定的 GC 和 corefx 依赖。切换 Mono 源码或补丁时用新的构建目录。
 
 ## 检查游戏的 Mono 环境
 
@@ -36,11 +38,19 @@ python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
 
 ## 第一次调试签名
 
+签名之前请确认各播放器目录也包含同版本的 `Data/Resources/unity default resources`。该文件和引擎一起打入本机调试包。第三方文件不进 Git。
+
 1. 等工程同步完成。使用 `default` 产品和 `entry` 模块。若账号已有固定包名，先核对 [AppScope/app.json5](AppScope/app.json5)。
 2. 进入 **File → Project Structure → Project → Signing Configs**。选中 `default`，勾选 **Automatically generate signature**。若界面还显示 **Support HarmonyOS**，一并勾选。
 3. 按提示登录华为开发者账号，确认调试设备，点击 **OK** 保存。到这里可以先停下，后续构建才会使用新签名。详见[华为自动签名说明](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto)。
 
 本机已备好工程级 `build-profile.json5`，它可能包含签名信息，已加入忽略规则。仅在新检出且缺少此文件时，复制 [build-profile.json5.example](build-profile.json5.example) 为同名去掉 `.example` 的文件。不要覆盖已签名的本地配置，也不要上传证书和密钥。
+
+## 在鸿蒙 PC 准备游戏资源
+
+选择 Windows 安装目录并点击「准备游戏资源」。首次在应用私有目录复制游戏的 `*_Data` 和 Mono 配置，转换图形数据、调整声音加载策略，生成 Unity 播放器需要的 APK 和 OBB。这些文件只作为数据包读取，系统不会安装 APK。磁盘峰值预留约三份游戏空间，另计已建立的 WineHua 副本。
+
+子进程在转换副本内写进度，成功后核对包清单和主程序集，再清理复制与转换中间目录。再次准备会核对构建身份、Unity 版本、包大小和 Mono 核心库。此复查无法发现任意同尺寸内容替换。原生运行进度、兼容层存档和转换副本分开管理。详见[Windows 测试记录](../docs/03-windows.md)。
 
 ## 运行 Windows 对照
 

@@ -1,0 +1,4 @@
+{
+    global: PrepareGame; scan_library; free_report;
+    local: *;
+};

@@ -1,4 +1,6 @@
 #include "napi/native_api.h"
+#include <cerrno>
+#include <csignal>
 #include <sys/utsname.h>
 #include <unistd.h>
 #include <string>
@@ -49,9 +51,22 @@ napi_value ScanLibrary(napi_env env, napi_callback_info info)
     return report;
 }
 
+napi_value IsRunning(napi_env env, napi_callback_info info)
+{
+    size_t count = 1;
+    napi_value argument, result;
+    int32_t pid = 0;
+    napi_get_cb_info(env, info, &count, &argument, nullptr, nullptr);
+    if (count) napi_get_value_int32(env, argument, &pid);
+    // Signal 0 only checks whether the child still exists. It sends no signal.
+    napi_get_boolean(env, pid > 0 && (kill(pid, 0) == 0 || errno != ESRCH), &result);
+    return result;
+}
+
 napi_value Init(napi_env env, napi_value exports)
 {
     napi_property_descriptor methods[] = {
+        {"isRunning", nullptr, IsRunning, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"getSystemInfo", nullptr, GetSystemInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"scanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr}
     };

@@ -43,14 +43,14 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'wine'): Promise<void> {
+  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'assets' | 'wine'): Promise<void> {
     const comparison = mode === 'wine';
     this.testedId = game.id;
     this.testing = true;
-    this.result = comparison ? '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
+    this.result = comparison || mode === 'assets' ? '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
       this.result = mode === 'wine' ? await runComparison(this.context, game) :
-        await checkRuntime(game, this.context, mode);
+        await checkRuntime(game, this.context, mode, (line: string) => { this.result = line; });
     } catch (error) {
       this.result = (comparison ? '对照启动失败 · ' : '运行检查失败 · ') + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
@@ -151,6 +151,10 @@ struct Index {
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
                   .onClick(() => this.testGame(game, 'player'))
+                Button('准备游戏资源')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
+                  .onClick(() => this.testGame(game, 'assets'))
               }
               if (game.platform === 'Windows' && game.arch === 'x86_64') {
                 Button('WineHua 对照运行')
@@ -159,7 +163,7 @@ struct Index {
                   .onClick(() => this.testGame(game, 'wine'))
               }
             }
-            Text('对照需安装 WineHua，首次使用会在其 games 目录创建独立副本，约占一份游戏空间。')
+            Text('准备资源时最多需约三份游戏空间，完成后保留一份。WineHua 对照还会在其 games 目录创建一份副本。')
               .fontSize(13).fontColor('#A8BDD2')
             if (this.testedId === game.id) {
               Text(this.result).fontSize(14).lineHeight(21)

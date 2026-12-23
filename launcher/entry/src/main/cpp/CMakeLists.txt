@@ -11,8 +11,7 @@ set(CORE "${CMAKE_CURRENT_LIST_DIR}/../../../../../.local/target/aarch64-unknown
 if(NOT EXISTS "${CORE}")
     message(FATAL_ERROR "Run tools/build-core.sh --locked before building the HarmonyOS app")
 endif()
-target_link_options(launcher PRIVATE -Wl,--exclude-libs,libunity_harmony.a)
-target_link_libraries(launcher PRIVATE "${CORE}" libace_napi.z.so z)
+target_link_libraries(launcher PRIVATE converter libace_napi.z.so z)
 
 set(BRIDGE "${CMAKE_CURRENT_LIST_DIR}/../../../../../upstream/portmaster-unity/runtime/mono64")
 add_library(il2cpp SHARED "${BRIDGE}/il2cpp_mono.c")
@@ -26,3 +25,4 @@ target_include_directories(session SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../
 target_link_libraries(session PRIVATE libhilog_ndk.z.so)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/player/player.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/converter/converter.cmake")

@@ -115,6 +115,66 @@ export async function prepareEngine(context: common.UIAbilityContext, game: Game
   return dir;
 }
 
+export async function stageAssets(context: common.UIAbilityContext, game: Game): Promise<string> {
+  await verifySource(game);
+  if (!/^6000\.0\.\d+f\d+$/.test(game.unity) || game.backend !== 'mono' || !/^[\da-f]{64}$/.test(game.id)) {
+    throw new Error('当前转换只支持 Unity 6000.0 正式版的 Mono 游戏。');
+  }
+  const root = context.filesDir + '/builds/' + game.id;
+  if (await fs.access(root + '/ready-1.json')) {
+    return root;
+  }
+  const player = root + '/AndroidPlayer';
+  const managed = player + '/Variations/il2cpp/Managed';
+  const folder = 'players/' + game.unity;
+  const modules = await context.resourceManager.getRawFileList(folder);
+  if (!modules.includes('unity default resources') || !modules.includes('UnityEngine.CoreModule.dll')) {
+    throw new Error('没有匹配的 Unity 播放器资源。');
+  }
+  if (!(await fs.access(managed))) {
+    await fs.mkdir(managed, true);
+  }
+  for (const name of modules) {
+    if (name.endsWith('.dll')) {
+      await copyModule(context, folder, managed, name);
+    }
+  }
+  const resources = player + '/Data/Resources';
+  if (!(await fs.access(resources))) {
+    await fs.mkdir(resources, true);
+  }
+  await copyModule(context, folder, resources, 'unity default resources');
+  const meta = await fs.open(player + '/player.json', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
+  try {
+    await fs.write(meta.fd, JSON.stringify({ version: game.unity }));
+  } finally {
+    await fs.close(meta);
+  }
+  const source = root + '/Source';
+  if (!(await fs.access(source))) {
+    const pending = root + '/copying';
+    if (await fs.access(pending)) {
+      await fs.rmdir(pending);
+    }
+    await fs.mkdir(pending);
+    const name = game.data.substring(game.dir.length + 1);
+    if (!/^[^/]+_Data$/.test(name)) {
+      throw new Error('请选择标准的 Windows 游戏目录。');
+    }
+    await fs.copyDir(game.data, pending);
+    if (name !== 'Game_Data') {
+      await fs.rename(pending + '/' + name, pending + '/Game_Data');
+    }
+    const etc = game.dir + '/MonoBleedingEdge/etc';
+    if (await fs.access(etc)) {
+      await fs.mkdir(pending + '/MonoBleedingEdge');
+      await fs.copyDir(etc, pending + '/MonoBleedingEdge');
+    }
+    await fs.rename(pending, source);
+  }
+  return root;
+}
+
 function saveLibrary(filesDir: string, games: Game[]): void {
   const target = filesDir + '/games.json';
   const file = fs.openSync(target + '.tmp', fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);

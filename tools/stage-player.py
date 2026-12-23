@@ -21,6 +21,9 @@ def stage(version, android):
     modules = sorted(managed.glob('UnityEngine*.dll'))
     if not (managed / 'UnityEngine.CoreModule.dll').is_file():
         raise ValueError('缺少 UnityEngine.CoreModule.dll')
+    resources = android / 'Data/Resources/unity default resources'
+    if not resources.is_file():
+        raise ValueError('缺少 Data/Resources/unity default resources')
     path = OUT / version
     path.mkdir(parents=True, exist_ok=True)
     if set(p.name for p in path.glob('*.dll')) - set(p.name for p in modules):
@@ -28,6 +31,7 @@ def stage(version, android):
     for src in modules:
         shutil.copyfile(src, path / src.name)
     (path / 'libunity.so').write_bytes(engine)
+    shutil.copyfile(resources, path / 'unity default resources')
     print(version, len(modules), 'modules, libunity SHA-256', hashlib.sha256(engine).hexdigest())
 
 
