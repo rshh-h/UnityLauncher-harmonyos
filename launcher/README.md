@@ -25,9 +25,11 @@ tools/build-mono.sh
 
 ## 检查 Unity 接口
 
-本机调试使用对应 Unity 版本的 Android Build Support。在仓库根目录将下列第二个参数换成含 `Variations` 的 AndroidPlayer 目录。每个版本运行一次后重新构建签名 HAP。
+本机调试使用对应 Unity 版本的 Android Build Support。Windows Mono 构建还需同版本的 Unix 类库。[类库工具](../tools/player-bcl/src/main.rs)按版本查询 Unity 官方安装源，分段读取安装器中的 unityjit-linux 目录。可在版本号后提供本机已有的对应 Windows x64 编辑器安装文件。不会执行安装器。下面使用同一工程的 .local/engine-版本 目录，内含 AndroidPlayer 的 Variations、Data 和解出的 unityjit-linux。
 
 ```sh
+cargo run --locked --manifest-path tools/player-bcl/Cargo.toml -- 6000.0.61f1
+cargo run --locked --manifest-path tools/player-bcl/Cargo.toml -- 6000.0.83f1
 python3 tools/stage-player.py 6000.0.61f1 .local/engine-6000.0.61f1
 python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
 ```

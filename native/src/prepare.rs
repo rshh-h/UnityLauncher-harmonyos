@@ -1,6 +1,43 @@
 use crate::{c_char, fingerprint, CStr, CString};
+use androiddata::winbcl::{assembly_version, is_class_library, is_win32_profile};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
+
+fn select_profile(player: &Path, pack: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let dst = pack.join("Managed");
+    if !is_win32_profile(&dst.to_string_lossy()) {
+        return Ok(());
+    }
+    let bcl = player.join("Bcl");
+    if is_win32_profile(&bcl.to_string_lossy()) {
+        return Err("标准库仍为 Windows 版本".into());
+    }
+    let mut compatible = Vec::new();
+    for module in fs::read_dir(&bcl)? {
+        let module = module?;
+        let name = module.file_name().to_string_lossy().into_owned();
+        if !is_class_library(&name) || !dst.join(&name).is_file() {
+            continue;
+        }
+        if let Some(version) = assembly_version(&module.path().to_string_lossy()) {
+            if Some(version) == assembly_version(&dst.join(&name).to_string_lossy()) {
+                compatible.push(name);
+            }
+        }
+    }
+    // Replace the platform marker last, so that interrupted upgrades are retried.
+    compatible.sort_by_key(|s| s == "mscorlib.dll");
+    if compatible.last().map(String::as_str) != Some("mscorlib.dll") {
+        return Err("没有匹配的 Unix 版 mscorlib.dll".into());
+    }
+    for name in &compatible {
+        let tmp = pack.join("assembly.tmp");
+        fs::copy(bcl.join(name), &tmp)?;
+        fs::rename(tmp, dst.join(name))?;
+    }
+    println!("已选择 {} 个 Unix 标准程序集", compatible.len());
+    Ok(())
+}
 
 fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let game = root.join("Source/Game_Data");
@@ -23,6 +60,7 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
         {
             return Err("已准备的数据包发生变化，请重新生成".into());
         }
+        select_profile(&player, &pack)?;
         return Ok(format!("通过 · 已复用 Unity {version} 资源包"));
     }
     let db = game.join("Managed/Assembly-CSharp.dll");
@@ -102,6 +140,7 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
             return Err("生成后的主程序集不符".into());
         }
     }
+    select_profile(&player, &pack)?;
     let temporary = root.join("ready.tmp");
     fs::write(
         &temporary,

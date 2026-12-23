@@ -90,9 +90,12 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     setenv("SO_PROP_ro_build_version_sdk", "30", 1);
     setenv("SO_PROP_ro_build_version_release", "11", 1);
     setenv("UA_MONO64_MANAGED", managed, 1);
-    setenv("UA_MONO64_RUNTIME", "libmonoboehm-2.0.so", 1);
+    // The bridge looks for System.Native and MonoPosixHelper beside this file.
+    char runtime[PATH_MAX];
+    snprintf(runtime, sizeof runtime, "%s/libmonoboehm-2.0.so", lib);
+    setenv("UA_MONO64_RUNTIME", runtime, 1);
     setenv("UA_UNITY_VERSION", version, 1);
-    if (!dlopen("libmonoboehm-2.0.so", RTLD_NOW | RTLD_GLOBAL)) return dlerror();
+    if (!dlopen(runtime, RTLD_NOW | RTLD_GLOBAL)) return dlerror();
     if (mono64_init(lib, "mono", version, 0) < 0) return "无法启动 Mono 桥";
     android_window_set_native(window);
     android_window_set_size(width, height);

@@ -127,3 +127,14 @@ B 首次打包失败。两个扩展包各有 2 GiB 上限，[上游分配代码]
 首测 A 在 glGetString(GL_RENDERER) 读到空值。确认当前 EGL 上下文有效，同线程查询 GLES 3 库能读到 Maleoon 935，GLES 2 接口报无效，后续还缺 GLES 3 的按索引查询函数。统一将播放器的 libGLESv2 和 libGLESv3 请求交给鸿蒙的 libGLESv3 后，两款都能绘制。初次退出崩溃发生在 pthread_join，鸿蒙适配的 up_quit 已等待 UnityMain 退出，再调用 up_wait 会对同一线程重复等待。修正后两次退出都有 END 记录。沿用上游默认退出策略，未执行 nativeDone，游戏内保存与恢复未验证。
 
 本轮仍有 BCrypt.dll 和 SetThreadErrorMode 异常，FMOD 未打开输出。B 报 Addressables 初始化和 Screen.GetDisplayInfoForPoint 失败，并有缺失的着色器及桌面插件。未连接键鼠，未通过 S1 或 S2。交换缓冲次数没有换算为 FPS。
+
+## 真机验证 Unix 标准库
+
+2026-12-23 20:06–20:07，调试包 SHA-256 为 `6479a3d0384b3e9ea650c613e79133ba1e6fd781428c2b89e041e6723a5fcd05`。两个 Windows 版 mscorlib 的 System.IO 和 Guid 实现会调用 Windows 接口。按[上游的类库判别规则](https://github.com/wild1walker/portmaster-unity/blob/b14c7eed20a1621f5633828dbd7b18299f7292c8/setup-rs/crates/androiddata/src/winbcl.rs)选择同版 Unix 库。仅处理应用副本内名称和程序集版本均匹配的标准库。指定 Mono 动态库的绝对路径，使桥能在相同目录找到 libmono-native.so。
+
+| 样本 | 运行 PID | 实际 mscorlib SHA-256 前缀 | 现场观察 |
+| --- | --- | --- | --- |
+| A | 53244 | 19c81960f79980f1 | 语言选择页。原先每帧出现的 InControl 类型初始化异常消失。仍有场景管理器缺失提示 |
+| B | 54084 | c251339b8347ea51 | 初始化 Addressables 后请求了资源，随后因文件检查失败自行退出 |
+
+两份 mscorlib 与对应发行版的 unityjit-linux 库完整摘要一致，Assembly-CSharp.dll 与 Windows 原件一致。两次游戏日志均为 0 条 BCrypt、SetThreadErrorMode、DllNotFoundException。B 仍有桌面显示器接口异常。其文件访问同时拼接了扩展包路径和 jar URL，报告 1000。另一次读取把 OBB 当作目录，在其下找不到 globalainfo，报告 1001。保留游戏自身的文件及商店检查。

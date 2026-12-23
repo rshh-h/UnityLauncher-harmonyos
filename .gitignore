@@ -1,4 +1,5 @@
 .local/
+tools/player-bcl/target/
 __pycache__/
 .DS_Store
 .clang-tidy

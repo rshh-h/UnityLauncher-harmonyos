@@ -121,12 +121,26 @@ export async function stageAssets(context: common.UIAbilityContext, game: Game):
     throw new Error('当前转换只支持 Unity 6000.0 正式版的 Mono 游戏。');
   }
   const root = context.filesDir + '/builds/' + game.id;
+  const folder = 'players/' + game.unity;
+  const player = root + '/AndroidPlayer';
+  const bcl = player + '/Bcl';
+  if (!(await fs.access(bcl + '/mscorlib.dll'))) {
+    if (!(await fs.access(bcl))) {
+      await fs.mkdir(bcl, true);
+    }
+    const profile = folder + '/Bcl';
+    const names = await context.resourceManager.getRawFileList(profile);
+    for (const name of names) {
+      if (name.endsWith('.dll') && name !== 'mscorlib.dll') {
+        await copyModule(context, profile, bcl, name);
+      }
+    }
+    await copyModule(context, profile, bcl, 'mscorlib.dll');
+  }
   if (await fs.access(root + '/ready-1.json')) {
     return root;
   }
-  const player = root + '/AndroidPlayer';
   const managed = player + '/Variations/il2cpp/Managed';
-  const folder = 'players/' + game.unity;
   const modules = await context.resourceManager.getRawFileList(folder);
   if (!modules.includes('unity default resources') || !modules.includes('UnityEngine.CoreModule.dll')) {
     throw new Error('没有匹配的 Unity 播放器资源。');

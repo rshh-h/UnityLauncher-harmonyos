@@ -32,6 +32,13 @@ def stage(version, android):
         shutil.copyfile(src, path / src.name)
     (path / 'libunity.so').write_bytes(engine)
     shutil.copyfile(resources, path / 'unity default resources')
+    profile = android / 'unityjit-linux'
+    if (profile / 'mscorlib.dll').is_file():
+        bcl = path / 'Bcl'
+        bcl.mkdir(exist_ok=True)
+        for src in profile.glob('*.dll'):
+            if src.stem in ('mscorlib', 'netstandard', 'System') or src.stem.startswith(('System.', 'Mono.', 'Microsoft.')):
+                shutil.copyfile(src, bcl / src.name)
     print(version, len(modules), 'modules, libunity SHA-256', hashlib.sha256(engine).hexdigest())
 
 
