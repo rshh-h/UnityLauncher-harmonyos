@@ -98,6 +98,8 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char size[48];
     snprintf(size, sizeof size, "%dx%d", width, height);
     setenv("ANDROID_WINDOW_SIZE", size, 1);
+    // On OHOS the GLESv2 library cannot operate on the player's ES 3 context.
+    setenv("UM_LIBGLES", "libGLESv3.so", 1);
     setenv("UA_MONO64_MANAGED", managed, 1);
     if (loose) {
         char desktop[PATH_MAX];
