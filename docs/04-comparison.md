@@ -98,6 +98,15 @@ x86_64-w64-mingw32-gcc -Os -s -Wall -Wextra -Werror -mwindows tools/pointer.c -o
 
 普通点击能进入兼容环境的独立窗口。指针接口的错误已经复现，尚未证明该错误是 B 无法攻击的唯一原因。后续应复测指针按下和抬起、[GetPointerInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getpointerinfo) 返回的鼠标类型和按住拖动状态，再回 B 观察水下刀计数。未改动 HMDeck、游戏文件或按键绑定。
 
+### 输入链路复查
+
+对照本地 HMDeck 源码 `b999bf80f2fe`。这里只读了实现，未确认设备上的 1.5.206 与该提交完全一致。
+
+- `EntryAbility.runAppLaunch` 可以把数字 AppID 交给 Linux Steam 客户端。`HmosPcRuntime.ets` 中的 `enabled` 固定为真，`LinuxSteamGameLaunch.ets` 在该条件下走鸿蒙 Wine 路径。客户端内还含有 GNU Proton 资源，单看资源存在容易选错待查的代码。
+- `thirdparty/wine10-hmos/dlls/win32u/input.c` 的 `NtUserEnableMouseInPointer` 直接返回失败和 `ERROR_CALL_NOT_IMPLEMENTED`，与游戏日志和独立窗口的错误 120 相符。`dlls/user32/misc.c` 的 `GetPointerInfo` 也直接返回失败。只让第一处返回成功仍然没有指针数据。
+- 前台窗口由 `dlls/wineohos.drv/device.c` 处理键盘消息。手柄启用时单独识别摇杆来源，物理手柄通过 Game Controller Kit 进入 Controller Hub，见 `entry/src/main/cpp/input/game_controller_bridge.cpp`。用键盘命令发送手柄键码没有覆盖这条链路。先前的 0/3 不能推断实体手柄失败。
+- 验收时先在相同环境重跑独立窗口，核对真实指针消息、类型和拖动，再检查游戏的攻击、捕获和返回。键鼠和手柄分开记录。修改和替换客户端会影响启动器之外的游戏，需先确认范围。
+
 ## 性能证据范围
 
 HMDeck 画面显示输出为 3120 × 1955。船上多次可见约 15 FPS，水下教学约 24–30 FPS。这些是屏幕上的瞬时值。12 月 24 日单独采集了[水下教学 120 秒的帧时间](05-performance.md#戴夫水下教学)，平均 29.98 FPS。WineHua 未能启动 B，原生路径未能进入同一场景。不能据此比较两个兼容环境或原生路径的性能。多窗口同时运行期间不做性能验收。
