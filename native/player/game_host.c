@@ -54,7 +54,9 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *version = strtok_r(NULL, "\n", &context);
     char *bid = strtok_r(NULL, "\n", &context);
     char *layout = strtok_r(NULL, "\n", &context);
-    if (!dir || !root || !version || !bid || !layout) return "启动参数缺失";
+    char *surface_w = strtok_r(NULL, "\n", &context);
+    char *surface_h = strtok_r(NULL, "\n", &context);
+    if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
     int loose = !strcmp(layout, "desktop");
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
     char managed[PATH_MAX], lib[PATH_MAX], meta[128];
@@ -84,8 +86,11 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *end = strrchr(lib, '/');
     if (!end) return "未取得应用库绝对路径";
     *end = 0;
-    int width = 0, height = 0;
-    int err = OH_NativeWindow_NativeWindowHandleOpt(window, GET_BUFFER_GEOMETRY, &height, &width);
+    // The surface's first layout is authoritative. The window received over
+    // IPC can still have its default 0x0 buffer geometry at this point.
+    int width = atoi(surface_w), height = atoi(surface_h);
+    int err = OH_NativeWindow_NativeWindowHandleOpt(window, SET_BUFFER_GEOMETRY, width, height);
+    if (!err) err = OH_NativeWindow_NativeWindowHandleOpt(window, GET_BUFFER_GEOMETRY, &height, &width);
     fprintf(stderr, "OHNativeWindow %dx%d rc=%d lib=%s\n", width, height, err, lib);
     if (err || width <= 0 || height <= 0) return "无法取得游戏窗口大小";
     char size[48];

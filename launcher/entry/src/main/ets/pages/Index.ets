@@ -8,6 +8,21 @@ import { checkRuntime, launchParams, sessionResult } from './Runtime';
 import { runComparison } from './Comparison';
 import { GameInput } from './GameInput';
 
+class GameSurface extends XComponentController {
+  private started: boolean = false;
+  ready: (id: string, rect: SurfaceRect) => void = () => {};
+
+  onSurfaceChanged(id: string, rect: SurfaceRect): void {
+    if (this.started || rect.surfaceWidth < 1 || rect.surfaceHeight < 1) return;
+    this.started = true;
+    this.ready(id, rect);
+  }
+
+  onSurfaceDestroyed(id: string): void {
+    this.started = false;
+  }
+}
+
 @Entry
 @Component
 struct Index {
@@ -23,12 +38,13 @@ struct Index {
   @State private pageSize: string = '—';
   @State private lastCheck: string = '';
   @State private gameTitle: string = '';
-  private surface: XComponentController = new XComponentController();
+  private surface: GameSurface = new GameSurface();
   private input: GameInput = new GameInput();
   private session: string = '';
   private poll: number = -1;
 
   aboutToAppear(): void {
+    this.surface.ready = (id: string, rect: SurfaceRect) => this.startWindow(id, rect);
     this.checkNative();
     this.games = loadLibrary(this.context.filesDir);
   }
@@ -110,8 +126,9 @@ struct Index {
     }
   }
 
-  private startWindow(): void {
-    const rc = launcher.openWindow(this.surface.getXComponentSurfaceId(), this.session);
+  private startWindow(id: string, rect: SurfaceRect): void {
+    const rc = launcher.openWindow(id, this.session + '\n' + Math.round(rect.surfaceWidth) +
+      '\n' + Math.round(rect.surfaceHeight));
     if (rc !== 0) {
       this.result = '游戏窗口创建失败 · ' + rc;
       this.gameTitle = '';
@@ -146,7 +163,7 @@ struct Index {
         }.width('100%').padding(10)
         Stack() {
           XComponent({ id: 'game', type: XComponentType.SURFACE, controller: this.surface })
-            .width('100%').height('100%').onLoad(() => { this.startWindow(); })
+            .width('100%').height('100%')
         }
         .width('100%').layoutWeight(1)
         .onMouse((event: MouseEvent) => {
