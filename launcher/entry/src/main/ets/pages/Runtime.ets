@@ -26,6 +26,10 @@ export async function launchParams(game: Game, context: common.UIAbilityContext)
 export function sessionResult(params: string): string {
   const path = params.split('\n')[0] + '/game.log';
   const lines = fs.readTextSync(path).trim().split('\n');
+  if (lines.some((s: string) => /DllNotFoundException: (lib)?steam_api(64)?\b/i.test(s))) {
+    return '原生启动中止 · 此次运行需要 Windows 版 Steam 接口。可打开 HMDeck，' +
+      '从已登录的 Steam 游戏库启动。两个环境的存档分开保存。';
+  }
   const last = lines[lines.length - 1];
   return last.startsWith('END ') ? last.substring(4) : '游戏进程已结束 · ' + last.slice(0, 110);
 }

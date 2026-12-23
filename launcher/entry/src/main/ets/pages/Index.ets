@@ -3,7 +3,7 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import launcher from 'liblauncher.so';
 import { common } from '@kit.AbilityKit';
-import { Game, loadLibrary, importFolder } from './Library';
+import { Game, hasSteamPlugin, loadLibrary, importFolder } from './Library';
 import { checkRuntime, launchParams, sessionResult } from './Runtime';
 import { runComparison } from './Comparison';
 import { GameInput } from './GameInput';
@@ -83,6 +83,16 @@ struct Index {
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
     } finally {
       this.testing = false;
+    }
+  }
+
+  private async openSteamLibrary(game: Game): Promise<void> {
+    this.testedId = game.id;
+    this.result = '请在 HMDeck 游戏库选择「' + game.title + '」，点击「开始游戏」。使用 Steam 安装的版本和存档。';
+    try {
+      await this.context.startAbility({ bundleName: 'com.hmdeck.app', abilityName: 'EntryAbility' });
+    } catch (e) {
+      this.result = '不能打开 HMDeck，请检查是否已安装。' + (e as Error).message;
     }
   }
 
@@ -231,6 +241,13 @@ struct Index {
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
                   .onClick(() => this.testGame(game, 'native'))
+                if (hasSteamPlugin(game)) {
+                  Button('打开 HMDeck')
+                    .id('steam-' + game.id)
+                    .enabled(!this.testing && !this.scanning)
+                    .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                    .onClick(() => this.openSteamLibrary(game))
+                }
                 Button('检查 Mono')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
@@ -255,7 +272,7 @@ struct Index {
                   .onClick(() => this.testGame(game, 'wine'))
               }
             }
-            Text('准备资源时最多需约三份游戏空间，完成后保留一份。WineHua 对照还会在其 games 目录创建一份副本。')
+            Text('转换需额外空间，旧资源包升级时会展开资源文件。WineHua 会单独复制游戏。')
               .fontSize(13).fontColor('#A8BDD2')
             if (this.testedId === game.id) {
               Text(this.result).fontSize(14).lineHeight(21)
@@ -308,7 +325,7 @@ struct Index {
         .borderRadius(22)
         .backgroundColor('#132336')
 
-        Text('加载播放器只检查初始化和渲染入口。实际场景仍在适配。WineHua 使用 Windows 兼容层。')
+        Text('原生启动使用 ARM64 和独立存档。退出前请先在游戏内保存。HMDeck 与 WineHua 使用各自的运行环境。')
           .fontSize(14)
           .lineHeight(22)
           .fontColor('#A8BDD2')

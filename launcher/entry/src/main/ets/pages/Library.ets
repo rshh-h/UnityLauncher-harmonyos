@@ -30,6 +30,10 @@ export interface Scan {
   errors: string[];
 }
 
+export function hasSteamPlugin(game: Game): boolean {
+  return game.plugins.some((p: Plugin) => /(^|[/\\])steam_api(64)?\.dll$/i.test(p.file));
+}
+
 @Concurrent
 function readLibrary(path: string): string {
   return launcher.scanLibrary(path);

@@ -38,6 +38,10 @@ python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
 
 点击「加载播放器」会在独立子进程中从签名包提取的播放器副本完成动态链接、执行构造函数并检查 JNI 注册结果。构建使用 patch 命令对[构建目录中的上游副本](../native/player/player.cmake)应用鸿蒙适配。此按钮不会进入游戏。
 
+## Steam 游戏入口
+
+如果游戏依赖 Windows 版 Steam，可以在游戏卡片点「打开 HMDeck」，进入其游戏库选中对应游戏，再点「开始游戏」。这需要已安装的 HMDeck 和可用的 Steam 游戏库。开发时可在 HMDeck 已经位于前台且游戏卡片可见时执行 `python3 tools/hmdeck-play.py 1868140`，需将 hdc 加入 PATH。详见[客户端实测](../docs/04-comparison.md#从启动器打开-steam-游戏库)。
+
 ## 第一次调试签名
 
 签名之前请确认各播放器目录也包含同版本的 `Data/Resources/unity default resources`。该文件和引擎一起打入本机调试包。第三方文件不进 Git。
