@@ -1,4 +1,5 @@
 #include <native_window/external_window.h>
+#include <window_manager/oh_display_manager.h>
 #include <GLES3/gl3.h>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -14,6 +15,7 @@
 #include "egl_glue.h"
 #include "unityplayer.h"
 #include "mono64.h"
+#include "framerate.h"
 #include "guest_api.h"
 
 const char *link_player(const char *dir, so_module **module, up_onload_fn *onload);
@@ -118,6 +120,16 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     android_window_set_size(width, height);
     egl_glue_set_swap_done_hook(swapped, NULL);
     android_set_asset_apk(apk);
+    // The imported player data uses desktop vSyncCount and targetFrameRate.
+    // Keep Unity's display info and PortMaster's pacing on the same clock.
+    uint32_t hz = 0;
+    if (OH_NativeDisplayManager_GetDefaultDisplayRefreshRate(&hz) != DISPLAY_MANAGER_OK || !hz) {
+        fprintf(stderr, "Display rate unavailable, assuming 60 Hz\n");
+        hz = 60;
+    }
+    android_vsync_set_refresh_rate(hz);
+    framerate_init("desktop", hz);
+    so_set_dlsym_hook(framerate_dlsym_hook);
     so_module *unity = NULL;
     up_onload_fn onload = NULL;
     const char *error = link_player(dir, &unity, &onload);
@@ -128,11 +140,12 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         .data_dir = data, .files_dir = files, .external_files_dir = files,
         .cache_dir = dir, .external_cache_dir = dir, .external_storage = data, .obb_dir = pack,
         .version_code = 1, .meta_data = metadata, .sdk_int = GUEST_API_LEVEL, .os_release = GUEST_RELEASE,
-        .width = width, .height = height, .refresh_rate = 60, .density_dpi = 160,
+        .width = width, .height = height, .refresh_rate = hz, .density_dpi = 160,
         .language = "zh", .country = "CN", .cpu_count = (int)sysconf(_SC_NPROCESSORS_ONLN),
         .total_mem = (int64_t)sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGESIZE),
         .audio_sample_rate = 48000, .audio_frames_per_buffer = 512,
-        .on_load_library = load, .libunity_onload = onload, .native_window = android_window_get()
+        .on_load_library = load, .on_frame = framerate_frame,
+        .libunity_onload = onload, .native_window = android_window_get()
     };
     if (!ALooper_prepare(0)) return "创建 UI 事件循环失败";
     so_run_init(unity);
