@@ -47,7 +47,15 @@
 
 **A · 《空洞骑士》**　6000.0.61f1 使用归档资源。通过[键鼠与关卡测试](03-windows.md#真机验证-键鼠与关卡)。
 
-**B · 《潜水员戴夫》**　6000.0.83f1 复用 Mono 路径，根据 Addressables 配置提供[桌面资源目录](03-windows.md#真机验证-桌面路径长度)。通过[主显示器](03-windows.md#真机验证-主显示器)和[单窗口查询](03-windows.md#真机验证-游戏窗口查询)后，原生路径停在 Steam 接口。通过[HMDeck](04-comparison.md#从启动器打开-steam-游戏库)运行时使用独立的客户端环境和存档。
+**B · 《潜水员戴夫》**　6000.0.83f1 复用 Mono 路径，根据 Addressables 配置提供[桌面资源目录](03-windows.md#真机验证-桌面路径长度)。通过[主显示器](03-windows.md#真机验证-主显示器)和[单窗口查询](03-windows.md#真机验证-游戏窗口查询)后，原生路径停在 Steam 接口。通过 [HMDeck 按 AppID 启动](04-comparison.md#按-appid-启动)时使用独立的客户端环境和存档。
+
+## Steam 会话的边界
+
+按 [Steamworks 初始化说明](https://partner.steamgames.com/doc/sdk/api?l=schinese)，客户端需要为游戏建立运行上下文。B 的 Windows 目录含 steam_api64.dll 和 Steamworks.NET，未发现可供鸿蒙本机进程直接加载的同接口 ARM64 库。已验证的应用间入口只能请客户端启动已安装的游戏。
+
+本地 HMDeck 源码 `b999bf80f2fe` 的 `docs/linux-steam/STEAM_API_BRIDGE.zh-CN.md` 和 `entry/src/main/cpp/linux_steam/steam_bridge` 描述了按游戏会话提供服务的 PE 与 GNU 桥。客户端按启动请求为匹配的游戏进程传递会话信息。当前没有找到把这个会话提供给独立 HAP 原生进程的已导出接口。不能将客户端能启动 Windows 游戏等同于本启动器可以直接调用它的 Steamworks 服务。
+
+原生接入需要客户端明确支持由授权启动请求创建的 ARM64 游戏进程，按版本封送实际的接口和回调，游戏退出时结束会话。保留真实的初始化结果。启动器不读取客户端凭据，不生成登录或拥有状态。[输入补丁](04-comparison.md#wine-鼠标指针候选补丁)仅针对兼容运行。
 
 ## 播放器选型依据
 

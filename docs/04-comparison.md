@@ -113,6 +113,49 @@ x86_64-w64-mingw32-gcc -Os -s -Wall -Wextra -Werror -mwindows tools/pointer.c -o
 - 前台窗口由 `dlls/wineohos.drv/device.c` 处理键盘消息。手柄启用时单独识别摇杆来源，物理手柄通过 Game Controller Kit 进入 Controller Hub，见 `entry/src/main/cpp/input/game_controller_bridge.cpp`。用键盘命令发送手柄键码没有覆盖这条链路。先前的 0/3 不能推断实体手柄失败。
 - 验收时先在相同环境重跑独立窗口，核对真实指针消息、类型和拖动，再检查游戏的攻击、捕获和返回。键鼠和手柄分开记录。修改和替换客户端会影响启动器之外的游戏，需先确认范围。
 
+## Wine 鼠标指针候选补丁
+
+2026-12-24。针对上面的错误 120，在本仓保留 [Wine 10.12 OHOS 补丁](../native/wine/mouse-pointer.patch)。对照源码为 HMDeck `b999bf80f2fe` 下的 `thirdparty/wine10-hmos`。修改部分沿用 Wine 的 LGPL-2.1-or-later。参考 Wine 的[进程级开关](https://github.com/wine-mirror/wine/commit/71b686ce9fdce65416080c834a9103a743dc095c)、[组合按键与拖动](https://github.com/wine-mirror/wine/commit/b94237cd34864bd8f920b44532f7827a73784563)、[鼠标指针记录](https://github.com/wine-mirror/wine/commit/2448865d5b84a00fa7a9c99a40afa628d153851a)及[读取指针信息](https://github.com/wine-mirror/wine/commit/564cae8afa391f8906d70a893aaf5c2bc247a708)。没有更换任何客户端文件。
+
+- 只有进程主动启用才发指针消息。第一次设置锁定开关，重复相同选择成功，反向选择报拒绝访问。已有鼠标和 raw input 分发保留。
+- 从已取出、通过窗口与消息过滤、未被拦截的客户区事件生成指针消息。排除触控或笔已转出的鼠标事件。第一键按下发 DOWN，最后一键抬起发 UP，中间增减按键或移动发 UPDATE。用当前按键组合保留拖动状态。
+- 每个输入线程单独记录鼠标指针 1，嵌套窗口调用后恢复外层数据。GetPointerInfo 返回 PT_MOUSE、屏幕坐标、时间、按钮变化与目标窗口。覆盖当前 64 位鼠标记录。滚轮仍走原鼠标路径，未扩展触笔、触摸历史或 WoW64 的 32 位布局。
+
+### 如何复测
+
+[检查脚本](../native/wine/check.py)只在临时目录应用补丁。WINE_SRC 指向上述 Wine 源码根，WINE_HEADERS 指向已生成的同版 Wine build/include，OH_SDK_NATIVE 指向 DevEco SDK 的 openharmony/native。开发机为 Apple Silicon，使用 Clang 21 和 SDK 里的 OHOS Clang。需要支持 ARM64EC 的 Clang。
+
+```sh
+python3 -B native/wine/check.py "$WINE_SRC" "$WINE_HEADERS" --sdk "$OH_SDK_NATIVE"
+```
+
+该命令用真实源码编译完整的 win32u/input.c 和 message.c 两个 ARM64 OHOS 目标文件，以及 user32/misc.c 的 Windows x64、ARM64 和 ARM64EC 三个目标文件。它没有链接完整的 Wine。随后做集成时要同步重建并验证客户端实际使用的 Unix 端、PE 端和依赖头文件的其他目标，不能只替换一个 DLL。
+
+[单独的测试](../native/wine/test.c)从应用补丁后的源码提取开关、process_mouse_message、发送与查询函数。窗口选择、系统调用和接收端由测试代码模拟，无真实输入、商店或游戏逻辑。覆盖重复开关、无效 ID、五键、拖动捕获、按住右键时点击左键、负坐标、过滤、只查看未取出、并发线程隔离及嵌套回调。未验证无效内存访问的异常处理、系统窗口调度和真实游戏回调。
+
+在鸿蒙 PC 上直接执行临时 ELF 返回权限不足，已移除临时文件。使用签名调试包验证时，先在仓库根目录执行以下命令，保持 `.local/wine26/pointer-test.o` 为新输出文件。仅[测试包改动](../native/wine/test-hap.patch)会把验证入口链接到启动器的检查子进程。
+
+```sh
+mkdir -p .local/wine26
+python3 -B native/wine/check.py "$WINE_SRC" "$WINE_HEADERS" --sdk "$OH_SDK_NATIVE" --device-test .local/wine26/pointer-test.o
+git apply native/wine/test-hap.patch
+```
+
+按[工程调试方式](../launcher/README.md)构建安装。依次点 B 的「检查 Mono」「检查 Unity 接口」，查看应用缓存中对应的 mono 和 bridge 日志。记录结束后执行 `git apply -R native/wine/test-hap.patch`，恢复常规签名包。该测试不会自动修改 HMDeck。
+
+### 实机记录
+
+签名测试包 SHA-256 为 `1ae43e01d7bdb2318a47455b8ccfbe9b84832a755e199cbdd259284569f6c8c0`。两个模式分别使用新的原生子进程，测试通过后才执行原有的 Mono 或 Unity 检查。
+
+| 时间 | 开关与结果 | 后续检查 |
+| --- | --- | --- |
+| 02:21:09 | off，普通鼠标事件仍可用，指针事件为 0 | ARM64 JIT，主程序集 140468 个方法，Abs(-37) 为 37 |
+| 02:21:40 | on，16 条指针消息，拖动、组合键、过滤、线程隔离、嵌套检查通过 | Unity 6000.0.83f1，289 个程序集，Vector3.Dot 为 32 |
+
+已撤掉测试入口，重建包与原包解包后 403 项摘要逐项一致。设备恢复原签名包 `ec5ce5f6f42fd3d56f68aaa3711ad26376e9e74ac647ef58fe4f81960f4a4ac8`，两款游戏记录、A 的两份原生存档与 127 项原件摘要复查通过。
+
+**待验收**　需在允许更新的客户端上重跑[独立窗口](#戴夫鼠标输入定位)，确认指针按下、抬起、拖动与查询均通过，且单次操作没有重复。再从 Steam 正常启动 B，验证 3/3、捕获、返航、保存与重开。当前实机客户端仍为原版，B 的游戏内记录仍是 0/3。
+
 ## 性能证据范围
 
 HMDeck 画面显示输出为 3120 × 1955。船上多次可见约 15 FPS，水下教学约 24–30 FPS。这些是屏幕上的瞬时值。12 月 24 日单独采集了[水下教学 120 秒的帧时间](05-performance.md#戴夫水下教学)，平均 29.98 FPS。WineHua 未能启动 B，原生路径未能进入同一场景。不能据此比较两个兼容环境或原生路径的性能。多窗口同时运行期间不做性能验收。
