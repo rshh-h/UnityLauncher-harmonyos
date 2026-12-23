@@ -40,7 +40,9 @@ python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
 
 ## Steam 游戏入口
 
-如果游戏依赖 Windows 版 Steam，可以在游戏卡片点「打开 HMDeck」，进入其游戏库选中对应游戏，再点「开始游戏」。这需要已安装的 HMDeck 和可用的 Steam 游戏库。开发时可在 HMDeck 已经位于前台且游戏卡片可见时执行 `python3 tools/hmdeck-play.py 1868140`，需将 hdc 加入 PATH。详见[客户端实测](../docs/04-comparison.md#从启动器打开-steam-游戏库)。
+对带 Windows Steam 插件的游戏，先在 HMDeck 登录并安装同版本游戏。点游戏卡片的「Steam 启动」，首次在系统选择器确认「下载/com.hmdeck.app/SteamLinuxARM64/library/steamapps」文件夹。只申请读取权限。启动器核对原件和安装版本后，请 HMDeck 按 AppID 启动游戏。游戏使用 Steam 库中的安装和存档，与原生启动的存档分开。见[实测和限制](../docs/04-comparison.md#按-appid-启动)。
+
+如需手动选游戏，可点「打开 HMDeck」。开发时可在 HMDeck 已位于前台且游戏卡片可见时执行 `python3 tools/hmdeck-play.py 1868140`，需将 hdc 加入 PATH。验证安装清单解析用 Node 24 执行 `node --test tools/test-steam.mjs`。
 
 ## 第一次调试签名
 

@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { Game, hasSteamPlugin, loadLibrary, importFolder } from './Library';
 import { checkRuntime, launchParams, sessionResult } from './Runtime';
 import { runComparison } from './Comparison';
+import { runSteam } from './Steam';
 import { GameInput } from './GameInput';
 
 class GameSurface extends XComponentController {
@@ -106,6 +107,20 @@ struct Index {
     } catch (error) {
       this.result = (comparison ? '对照启动失败 · ' : '运行检查失败 · ') + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
+    } finally {
+      this.testing = false;
+    }
+  }
+
+  private async launchSteam(game: Game): Promise<void> {
+    this.testedId = game.id;
+    this.testing = true;
+    this.result = '正在核对 Steam 安装。首次使用请选择 HMDeck 的 steamapps 目录，仅需读取权限。';
+    try {
+      this.result = await runSteam(this.context, game);
+      hilog.info(0, 'Launcher', '%{public}s', this.result);
+    } catch (error) {
+      this.result = 'Steam 启动失败 · ' + (error as Error).message;
     } finally {
       this.testing = false;
     }
@@ -311,13 +326,20 @@ struct Index {
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
                   .onClick(() => this.testGame(game, 'native', true))
-                if (hasSteamPlugin(game)) {
-                  Button('打开 HMDeck')
-                    .id('steam-' + game.id)
-                    .enabled(!this.testing && !this.scanning)
-                    .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                    .onClick(() => this.openSteamLibrary(game))
-                }
+              }
+              if (hasSteamPlugin(game)) {
+                Button('Steam 启动')
+                  .id('launch-steam-' + game.id)
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.launchSteam(game))
+                Button('打开 HMDeck')
+                  .id('steam-' + game.id)
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.openSteamLibrary(game))
+              }
+              if (game.backend === 'mono') {
                 Button('检查 Mono')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
