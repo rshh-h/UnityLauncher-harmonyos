@@ -4,7 +4,7 @@
 
 **当前进度**　[鸿蒙 PC 工程](launcher/README.md)已签名并安装。两款 Windows 成品均能在本机转换资源，进入 ARM64 Unity 和 Mono。
 
-- 《空洞骑士》已在国王山道验证[原生移动、跳跃、攻击、退出读档](docs/03-windows.md#真机验证-键鼠与关卡)和[开场视频](docs/03-windows.md#真机验证-播放时钟)。启用桌面帧率后，同一起点两次 120 秒静止采样的均值从 31.62 到 50.55 FPS，见[真机数据和限制](docs/05-performance.md)。
+- 《空洞骑士》已在国王山道验证[原生移动、跳跃、攻击、退出读档](docs/03-windows.md#真机验证-键鼠与关卡)和[开场视频](docs/03-windows.md#真机验证-播放时钟)。已修复[地面与角色倒影](docs/03-windows.md#真机验证-背景取样方向)。国王山道静止 120 秒，全屏 1560 × 1040 原生均值 73.05 FPS，WineHua 为 89.60 FPS，见[真机数据和限制](docs/05-performance.md#原生全屏刷新率)。
 - 《潜水员戴夫》已能读取[转换后的桌面资源](docs/03-windows.md#真机验证-桌面资源目录)，原生启动停在 Steam 平台接口。WineHua 直接启动返回 53。可从启动器[打开 HMDeck](docs/04-comparison.md#从启动器打开-steam-游戏库)，再由已登录的 Steam 客户端进入水下教学。已验证游动，模拟鼠标还不能完成水下刀教学。
 
 [路线图与验收](docs/01-roadmap.md) · [运行架构](docs/02-architecture.md) · [Windows 样本记录](docs/03-windows.md) · [协作约定](AGENTS.md)

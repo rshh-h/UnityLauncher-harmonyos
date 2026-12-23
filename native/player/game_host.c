@@ -1,4 +1,5 @@
 #include <native_window/external_window.h>
+#include <native_vsync/native_vsync.h>
 #include <window_manager/oh_display_manager.h>
 #include <GLES3/gl3.h>
 #include <dlfcn.h>
@@ -40,10 +41,26 @@ static int load(void *user, const char *name)
 }
 
 static atomic_int frames;
+static OH_NativeVSync *vsync;
+static atomic_bool tick_pending;
+
+static void on_tick(long long timestamp, void *unused)
+{
+    atomic_store(&tick_pending, 0);
+}
+
 static void swapped(void *unused, int ok)
 {
     if (!ok) { fprintf(stderr, "eglSwapBuffers failed\n"); return; }
     int n = atomic_fetch_add(&frames, 1) + 1;
+    if (vsync && !atomic_exchange(&tick_pending, 1)) {
+        if (OH_NativeVSync_RequestFrame(vsync, on_tick, NULL)) atomic_store(&tick_pending, 0);
+    }
+    if (vsync && (n == 300 || n % 1800 == 0)) {
+        long long period = 0;
+        OH_NativeVSync_GetPeriod(vsync, &period);
+        fprintf(stderr, "NativeVSync period %lld ns\n", period);
+    }
     if (n == 1) {
         fprintf(stderr, "GPU %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     }
@@ -60,6 +77,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *layout = strtok_r(NULL, "\n", &context);
     char *surface_w = strtok_r(NULL, "\n", &context);
     char *surface_h = strtok_r(NULL, "\n", &context);
+    char *preferred_hz = strtok_r(NULL, "\n", &context);
     if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
     int loose = !strcmp(layout, "desktop");
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
@@ -128,6 +146,16 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         fprintf(stderr, "Display rate unavailable, assuming 60 Hz\n");
         hz = 60;
     }
+    int max_hz = preferred_hz ? atoi(preferred_hz) : 0;
+    if (max_hz > 60) {
+        vsync = OH_NativeVSync_Create("UnityPlayer", sizeof("UnityPlayer") - 1);
+        if (vsync) {
+            OH_NativeVSync_ExpectedRateRange range = {60, max_hz, max_hz};
+            int rc = OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range);
+            fprintf(stderr, "NativeVSync requested %d Hz, rc=%d\n", max_hz, rc);
+            if (!rc) hz = max_hz;
+        }
+    }
     android_vsync_set_refresh_rate(hz);
     framerate_init("desktop", hz);
     so_set_dlsym_hook(framerate_dlsym_hook);
@@ -173,5 +201,6 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     }
     // The OHOS port of up_quit joins UnityMain before it returns.
     up_quit();
+    if (vsync) OH_NativeVSync_Destroy(vsync);
     return atomic_load(&frames) ? "已结束 Unity 会话" : "播放器在提交画面前结束";
 }

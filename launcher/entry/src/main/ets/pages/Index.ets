@@ -46,6 +46,7 @@ struct Index {
   @State private fullscreen: boolean = false;
   private previousWindow: window.WindowStatusType = window.WindowStatusType.UNDEFINED;
   private playerWindow?: window.Window;
+  private preferredHz: number = 0;
   private bufferWidth: number = 0;
   private bufferHeight: number = 0;
   private surface: GameSurface = new GameSurface();
@@ -96,6 +97,8 @@ struct Index {
           this.previousWindow = win.getWindowStatus();
           await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
           this.playerWindow = win;
+          const modes = screen.supportedRefreshRates ?? [];
+          this.preferredHz = modes.length ? modes[modes.length - 1] : screen.refreshRate;
         }
         this.fullscreen = fullscreen;
         this.gameTitle = game.title;
@@ -181,7 +184,8 @@ struct Index {
       this.bufferWidth = Math.round(rect.surfaceWidth);
       this.bufferHeight = Math.round(rect.surfaceHeight);
     }
-    const rc = launcher.openWindow(id, this.session + '\n' + this.bufferWidth + '\n' + this.bufferHeight);
+    const rc = launcher.openWindow(id, this.session + '\n' + this.bufferWidth + '\n' + this.bufferHeight +
+      '\n' + (this.fullscreen ? this.preferredHz : 0));
     if (rc !== 0) {
       this.result = '游戏窗口创建失败 · ' + rc;
       this.returnToLibrary();
@@ -217,7 +221,7 @@ struct Index {
       }
       Button('退出游戏').focusable(false).onClick(() => { launcher.closeWindow(); })
         .fontSize(this.fullscreen ? 14 : 16).opacity(this.fullscreen ? 0.65 : 1)
-    }.padding(10)
+    }.width(this.fullscreen ? 'auto' : '100%').padding(10)
   }
 
   build() {

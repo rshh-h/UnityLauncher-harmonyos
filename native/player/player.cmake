@@ -45,7 +45,7 @@ target_include_directories(player PRIVATE "${CMAKE_CURRENT_LIST_DIR}" ${R}/loade
 target_compile_definitions(player PRIVATE UM_HAVE_MP4=1 _GNU_SOURCE _LARGEFILE64_SOURCE)
 target_compile_options(player PRIVATE -fvisibility=hidden -O2)
 target_link_libraries(player PRIVATE libhilog_ndk.z.so libnative_window.so libipc_capi.so libohaudio.so dl m EGL GLESv3 z)
-target_link_libraries(player PRIVATE libnative_display_manager.so libnative_media_core.so libnative_media_vdec.so
+target_link_libraries(player PRIVATE libnative_vsync.so libnative_display_manager.so libnative_media_core.so libnative_media_vdec.so
                                     libnative_media_acodec.so libnative_media_codecbase.so)
 target_sources(launcher PRIVATE game_window.cpp)
 target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
