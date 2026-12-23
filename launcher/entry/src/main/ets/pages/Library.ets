@@ -184,7 +184,12 @@ export async function stageAssets(context: common.UIAbilityContext, game: Game):
     }
     await copyModule(context, profile, bcl, 'mscorlib.dll');
   }
-  if (await fs.access(root + '/ready-1.json')) {
+  const active = root + '/Package';
+  const previous = root + '/Package.previous';
+  if (await fs.access(previous) && !(await fs.access(active))) {
+    await fs.rename(previous, active);
+  }
+  if (await fs.access(active + '/ready-2.json')) {
     return root;
   }
   const managed = player + '/Variations/il2cpp/Managed';
@@ -211,27 +216,24 @@ export async function stageAssets(context: common.UIAbilityContext, game: Game):
   } finally {
     await fs.close(meta);
   }
+  const name = game.data.substring(game.dir.length + 1);
+  if (!/^[^/]+_Data$/.test(name)) {
+    throw new Error('请选择标准的 Windows 游戏目录。');
+  }
+  // Conversion mutates Source in place. Never feed a partial conversion back into it.
   const source = root + '/Source';
-  if (!(await fs.access(source))) {
-    const pending = root + '/copying';
-    if (await fs.access(pending)) {
-      await fs.rmdir(pending);
-    }
-    await fs.mkdir(pending);
-    const name = game.data.substring(game.dir.length + 1);
-    if (!/^[^/]+_Data$/.test(name)) {
-      throw new Error('请选择标准的 Windows 游戏目录。');
-    }
-    await fs.copyDir(game.data, pending);
-    if (name !== 'Game_Data') {
-      await fs.rename(pending + '/' + name, pending + '/Game_Data');
-    }
-    const etc = game.dir + '/MonoBleedingEdge/etc';
-    if (await fs.access(etc)) {
-      await fs.mkdir(pending + '/MonoBleedingEdge');
-      await fs.copyDir(etc, pending + '/MonoBleedingEdge');
-    }
-    await fs.rename(pending, source);
+  for (const scratch of [source, root + '/Output', root + '/Package.next', root + '/copying']) {
+    if (await fs.access(scratch)) await fs.rmdir(scratch);
+  }
+  await fs.mkdir(source);
+  await fs.copyDir(game.data, source);
+  if (name !== 'Game_Data') {
+    await fs.rename(source + '/' + name, source + '/Game_Data');
+  }
+  const etc = game.dir + '/MonoBleedingEdge/etc';
+  if (await fs.access(etc)) {
+    await fs.mkdir(source + '/MonoBleedingEdge');
+    await fs.copyDir(etc, source + '/MonoBleedingEdge');
   }
   return root;
 }

@@ -38,6 +38,8 @@ for item in ['Cargo.toml', 'crates', 'pmu']:
     subprocess.run(['rsync', '-a', str(src / item), str(dst) + '/'], check=True)
 if not (dst / 'vendor').exists():
     (dst / 'vendor').symlink_to(src / 'vendor', target_is_directory=True)
+subprocess.run(['patch', '-s', '-p1', '-i', str(root / 'native/converter/portmaster-shader.patch')],
+               cwd=dst, check=True)
 
 # The original CLI supplies its own libstdc++ stand-ins. The HAP links libc++.
 astc = dst / 'crates/texcodec/csrc/astcenc_capi.cpp'

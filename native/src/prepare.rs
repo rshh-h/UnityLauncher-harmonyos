@@ -39,58 +39,6 @@ fn select_profile(player: &Path, pack: &Path) -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
-// Before loose mode, StreamingAssets lived in the APK and both OBBs. Migrate
-// the converted files (including the matching Addressables catalog) once.
-fn migrate_streaming(
-    pack: &Path,
-    sizes: &serde_json::Map<String, Value>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    use pkgzip::zip::{copy_entry, Archive};
-    let dir = pack.join("Game_Data");
-    let dst = dir.join("StreamingAssets");
-    if dst.is_dir() {
-        return Ok(());
-    }
-    let temp = dir.join("streaming.tmp");
-    if temp.exists() {
-        fs::remove_dir_all(&temp)?;
-    }
-    fs::create_dir_all(&temp)?;
-    let manifest: Value = serde_json::from_slice(&fs::read(pack.join("android_package.json"))?)?;
-    let marker = manifest["build_id"].as_str().ok_or("未找到构建标识")?;
-    let mut files = 0;
-    for key in ["apk", "main_obb", "patch_obb"] {
-        let Some(name) = manifest[key].as_str() else {
-            continue;
-        };
-        if !sizes.contains_key(name) || name.contains('/') {
-            return Err("无效的资源包".into());
-        }
-        let zip = Archive::open(&pack.join(name).to_string_lossy())?;
-        for entry in &zip.entries {
-            let Some(rel) = entry.name.strip_prefix("assets/") else {
-                continue;
-            };
-            if entry.is_dir() || rel == marker || rel.starts_with("bin/") {
-                continue;
-            }
-            if rel.split('/').any(|s| matches!(s, "" | "." | "..")) {
-                return Err("无效的资源文件名".into());
-            }
-            let file = temp.join(rel);
-            fs::create_dir_all(file.parent().unwrap())?;
-            let mut out = fs::File::create_new(file)?;
-            if copy_entry(&mut zip.reader(entry)?, &mut out)? != entry.file_size {
-                return Err("导出资源长度不符".into());
-            }
-            files += 1;
-        }
-    }
-    fs::rename(temp, dst)?;
-    println!("已展开 {files} 个 StreamingAssets 文件");
-    Ok(())
-}
-
 fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let game = root.join("Source/Game_Data");
     let player = root.join("AndroidPlayer");
@@ -99,9 +47,9 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let config = root.join("config.json");
     let version = androiddata::android_data::player_version(&player.to_string_lossy())
         .ok_or("播放器版本缺失")?;
-    let ready = root.join("ready-1.json");
+    let ready = pack.join("ready-2.json");
     if ready.exists() {
-        let mut record: Value = serde_json::from_slice(&fs::read(&ready)?)?;
+        let record: Value = serde_json::from_slice(&fs::read(&ready)?)?;
         let sizes = record["archives"].as_object().ok_or("资源包记录不完整")?;
         if record["unity"] != version.to_string()
             || !sizes.contains_key("Game.apk")
@@ -113,16 +61,13 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
             return Err("已准备的数据包发生变化，请重新生成".into());
         }
         select_profile(&player, &pack)?;
-        if record["desktop"] != 1 {
-            migrate_streaming(&pack, sizes)?;
-            crate::catalog::finish(&pack)?;
-            record["desktop"] = json!(1);
-            let tmp = root.join("ready.tmp");
-            fs::write(&tmp, record.to_string())?;
-            fs::rename(tmp, ready)?;
-        }
         return Ok(format!("通过 · 已复用 Unity {version} 资源包"));
     }
+    // Publish a converted package and its matching readiness marker together.
+    // Only these derived directories are swapped. User/ stays outside both.
+    let active = pack;
+    let pack = root.join("Package.next");
+    let previous = root.join("Package.previous");
     let db = game.join("Managed/Assembly-CSharp.dll");
     let addressables = game.join("StreamingAssets/aa/settings.json").is_file();
     let before = if db.exists() {
@@ -205,14 +150,24 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     }
     select_profile(&player, &pack)?;
     crate::catalog::finish(&pack)?;
-    let temporary = root.join("ready.tmp");
     fs::write(
-        &temporary,
-        json!({"unity":version.to_string(), "archives": sizes, "desktop": 1}).to_string(),
+        pack.join("ready-2.json"),
+        json!({"unity":version.to_string(), "archives": sizes}).to_string(),
     )?;
-    fs::rename(temporary, ready)?;
+    if active.exists() {
+        fs::rename(&active, &previous)?;
+    }
+    if let Err(error) = fs::rename(&pack, &active) {
+        if previous.is_dir() {
+            fs::rename(&previous, &active)?;
+        }
+        return Err(error.into());
+    }
     // Keep the verified package, never store persistent saves under either scratch path.
-    for scratch in [root.join("Source"), out] {
+    for scratch in [root.join("Source"), out, previous] {
+        if !scratch.exists() {
+            continue;
+        }
         if let Err(e) = fs::remove_dir_all(scratch) {
             eprintln!("工作目录清理失败 {e}");
         }
