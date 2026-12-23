@@ -111,6 +111,26 @@ napi_value WindowState(napi_env env, napi_callback_info)
     return number(env, error ? -1 : (pending || child ? 1 : 0));
 }
 
+napi_value SendInput(napi_env env, napi_callback_info info)
+{
+    napi_value args[5];
+    size_t n = 5;
+    napi_get_cb_info(env, info, &n, args, nullptr, nullptr);
+    int32_t values[5];
+    if (n != 5) return number(env, -1);
+    for (int i = 0; i < 5; i++) {
+        if (napi_get_value_int32(env, args[i], &values[i]) != napi_ok) return number(env, -1);
+    }
+    std::lock_guard<std::mutex> scope(guard);
+    if (!child || dead.load()) return number(env, -1);
+    OHIPCParcel *parcel = OH_IPCParcel_Create();
+    for (int i = 1; i < 5; ++i) OH_IPCParcel_WriteInt32(parcel, values[i]);
+    OH_IPC_MessageOption option{OH_IPC_REQUEST_MODE_ASYNC, 0, nullptr};
+    int rc = OH_IPCRemoteProxy_SendRequest(child, values[0] ? GAME_MOUSE : GAME_KEY, parcel, nullptr, &option);
+    OH_IPCParcel_Destroy(parcel);
+    return number(env, rc);
+}
+
 napi_value CloseWindow(napi_env env, napi_callback_info)
 {
     std::lock_guard<std::mutex> scope(guard);

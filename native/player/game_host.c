@@ -16,6 +16,7 @@
 #include "mono64.h"
 
 const char *link_player(const char *dir, so_module **module, up_onload_fn *onload);
+void game_input_poll(void);
 
 static int load(void *user, const char *name)
 {
@@ -119,10 +120,19 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     };
     if (!ALooper_prepare(0)) return "创建 UI 事件循环失败";
     so_run_init(unity);
+    const struct up_input_device keyboard = {
+        .id = 2, .name = "Hardware Keyboard", .descriptor = "oh-keyboard", .sources = UP_SOURCE_KEYBOARD
+    };
+    const struct up_input_device mouse = {
+        .id = 3, .name = "Mouse", .descriptor = "oh-mouse", .sources = UP_SOURCE_MOUSE
+    };
+    up_add_input_device(&keyboard);
+    up_add_input_device(&mouse);
     fprintf(stderr, "Starting UnityMain\n");
     if (up_start(&cfg) != 0) return "Unity 初始化失败";
     fprintf(stderr, "UnityMain started\n");
     while (!atomic_load(close_request) && up_running()) {
+        game_input_poll();
         up_poll();
         usleep(4000);
     }

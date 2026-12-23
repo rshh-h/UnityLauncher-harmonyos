@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { Game, loadLibrary, importFolder } from './Library';
 import { checkRuntime, launchParams, sessionResult } from './Runtime';
 import { runComparison } from './Comparison';
+import { GameInput } from './GameInput';
 
 @Entry
 @Component
@@ -23,6 +24,7 @@ struct Index {
   @State private lastCheck: string = '';
   @State private gameTitle: string = '';
   private surface: XComponentController = new XComponentController();
+  private input: GameInput = new GameInput();
   private session: string = '';
   private poll: number = -1;
 
@@ -100,6 +102,14 @@ struct Index {
     .padding({ top: 12, bottom: 12 })
   }
 
+  private focusGame(): void {
+    try {
+      this.getUIContext().getFocusController().requestFocus('gameInput');
+    } catch (e) {
+      hilog.warn(0, 'Launcher', 'Game focus: %{public}s', (e as Error).message);
+    }
+  }
+
   private startWindow(): void {
     const rc = launcher.openWindow(this.surface.getXComponentSurfaceId(), this.session);
     if (rc !== 0) {
@@ -107,6 +117,7 @@ struct Index {
       this.gameTitle = '';
       return;
     }
+    this.focusGame();
     this.poll = setInterval(() => {
       const state = launcher.windowState();
       if (state !== 1) {
@@ -129,11 +140,22 @@ struct Index {
       Column() {
         Row() {
           Text(this.gameTitle + '  ·  ARM64').fontSize(17).fontColor('#EDF5FF').layoutWeight(1)
-          Button('退出游戏').onClick(() => { launcher.closeWindow(); })
+            .id('gameInput').focusable(true).defaultFocus(true)
+            .onBlur(() => this.input.release())
+          Button('退出游戏').focusable(false).onClick(() => { launcher.closeWindow(); })
         }.width('100%').padding(10)
-        XComponent({ id: 'game', type: XComponentType.SURFACE, controller: this.surface })
-          .width('100%').layoutWeight(1).onLoad(() => { this.startWindow(); })
+        Stack() {
+          XComponent({ id: 'game', type: XComponentType.SURFACE, controller: this.surface })
+            .width('100%').height('100%').onLoad(() => { this.startWindow(); })
+        }
+        .width('100%').layoutWeight(1)
+        .onMouse((event: MouseEvent) => {
+          if (event.action === MouseAction.Press) this.focusGame();
+          this.input.mouse(event, this.getUIContext().vp2px(1));
+        })
       }.width('100%').height('100%').backgroundColor('#101D2C')
+      .onKeyPreIme((event: KeyEvent) => this.input.key(event))
+      .onKeyEvent((event: KeyEvent) => this.input.key(event))
     } else {
       this.library()
     }

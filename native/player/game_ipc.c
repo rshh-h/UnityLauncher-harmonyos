@@ -9,12 +9,41 @@
 #include <unistd.h>
 #include <time.h>
 #include "session_ipc.h"
+#include "unityplayer.h"
 
 static OHNativeWindow *surface;
 static char *config;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
 static atomic_bool closing;
+
+// Only dispatch into Unity from the thread that created its Activity.
+struct event {
+    uint32_t cmd;
+    int32_t action, code, x, y;
+    struct event *next;
+};
+static struct event *first, *last;
+
+void game_input_poll(void)
+{
+    pthread_mutex_lock(&mutex);
+    struct event *e = first;
+    first = last = NULL;
+    pthread_mutex_unlock(&mutex);
+    while (e) {
+        struct event *next = e->next;
+        if (e->cmd == GAME_KEY) {
+            static int reported;
+            int ok = up_inject_key(2, UP_SOURCE_KEYBOARD, e->action, e->code, 0, e->x);
+            if (!reported++) fprintf(stderr, "Unity keyboard connected: %d\n", ok);
+        } else {
+            up_inject_mouse(3, e->action, e->code, e->x, e->y, 0, 0);
+        }
+        free(e);
+        e = next;
+    }
+}
 
 const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close);
 
@@ -24,6 +53,18 @@ static int receive(uint32_t cmd, const OHIPCParcel *data, OHIPCParcel *reply, vo
     pthread_mutex_lock(&mutex);
     if (cmd == GAME_CLOSE) {
         atomic_store(&closing, 1);
+    } else if ((cmd == GAME_KEY || cmd == GAME_MOUSE) && surface && !atomic_load(&closing)) {
+        struct event *e = calloc(1, sizeof *e);
+        if (e) {
+            e->cmd = cmd;
+            OH_IPCParcel_ReadInt32(data, &e->action);
+            OH_IPCParcel_ReadInt32(data, &e->code);
+            OH_IPCParcel_ReadInt32(data, &e->x);
+            OH_IPCParcel_ReadInt32(data, &e->y);
+            if (last) last->next = e;
+            else first = e;
+            last = e;
+        }
     } else if (cmd == GAME_START && !config) {
         const char *text = OH_IPCParcel_ReadString(data);
         if (text) config = strdup(text);
