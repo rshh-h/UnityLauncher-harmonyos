@@ -1,3 +1,4 @@
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +9,7 @@ typedef void (*fnptr)(void);
 extern void ua_add_internal_call(const char *name, fnptr fn);
 typedef struct _MonoString MonoString;
 extern MonoString *il2cpp_string_new(const char *);
+extern MonoString *il2cpp_string_intern(MonoString *);
 
 // Sequential UnityEngine.DisplayInfo in the two Unity 6000.0 ARM64 modules.
 struct display_info {
@@ -19,20 +21,25 @@ struct display_info {
 };
 _Static_assert(sizeof(struct display_info) == 48, "Unity 6 display layout");
 
-static struct display_info main_display(void)
+// One player, one surface and one non-moving Boehm domain per child.
+// Games may query this every frame. Keep the name rooted in Mono's intern pool.
+static struct display_info primary;
+static pthread_once_t display_once = PTHREAD_ONCE_INIT;
+
+static void read_primary(void)
 {
     NativeDisplayManager_DisplayInfo *screen = NULL;
     NativeDisplayManager_Rect *area = NULL;
     struct display_info out = { .denominator = 1 };
     if (OH_NativeDisplayManager_CreatePrimaryDisplay(&screen) != DISPLAY_MANAGER_OK) {
         fprintf(stderr, "Cannot query primary display\n");
-        return out;
+        return;
     }
     out.handle = screen->id;
     out.width = screen->width;
     out.height = screen->height;
     out.numerator = screen->refreshRate;
-    out.name = il2cpp_string_new(screen->name);
+    out.name = il2cpp_string_intern(il2cpp_string_new(screen->name));
     out.work_width = screen->availableWidth;
     out.work_height = screen->availableHeight;
     if (OH_NativeDisplayManager_CreateAvailableArea(screen->id, &area) == DISPLAY_MANAGER_OK) {
@@ -45,7 +52,13 @@ static struct display_info main_display(void)
     OH_NativeDisplayManager_DestroyDisplay(screen);
     fprintf(stderr, "Unity primary display %dx%d %u Hz work %d,%d %dx%d\n",
             out.width, out.height, out.numerator, out.x, out.y, out.work_width, out.work_height);
-    return out;
+    primary = out;
+}
+
+static struct display_info main_display(void)
+{
+    pthread_once(&display_once, read_primary);
+    return primary;
 }
 
 // Unity 6000.0 OutStringMarshaller copies a UTF-16 ManagedSpanWrapper and

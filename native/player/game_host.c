@@ -67,6 +67,32 @@ static void swapped(void *unused, int ok)
     if (n == 1 || n == 10 || n % 300 == 0) fprintf(stderr, "eglSwapBuffers OK %d\n", n);
 }
 
+// Each child hosts one Unity client surface. The handle is opaque to managed
+// code and the client rectangle uses the same pixels as rendering and input.
+static OHNativeWindow *game_window;
+struct client_rect { int32_t left, top, right, bottom; };
+
+static OHNativeWindow *get_active_window(void)
+{
+    fprintf(stderr, "GetActiveWindow: Unity client surface\n");
+    return game_window;
+}
+
+static int32_t get_client_rect(OHNativeWindow *handle, struct client_rect *out)
+{
+    if (!handle || handle != game_window || !out) return 0;
+    int height, width;
+    if (OH_NativeWindow_NativeWindowHandleOpt(handle, GET_BUFFER_GEOMETRY, &height, &width)) return 0;
+    *out = (struct client_rect){0, 0, width, height};
+    return 1;
+}
+
+static const so_shim user_window[] = {
+    {"GetActiveWindow", (void *)get_active_window},
+    {"GetClientRect", (void *)get_client_rect},
+    {NULL, NULL}
+};
+
 const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_request)
 {
     char *context;
@@ -113,9 +139,17 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     int width = atoi(surface_w), height = atoi(surface_h);
     int err = OH_NativeWindow_NativeWindowHandleOpt(window, SET_BUFFER_GEOMETRY, width, height);
     if (!err) err = OH_NativeWindow_NativeWindowSetScalingModeV2(window, OH_SCALING_MODE_SCALE_TO_WINDOW_V2);
-    if (!err) err = OH_NativeWindow_NativeWindowHandleOpt(window, GET_BUFFER_GEOMETRY, &height, &width);
-    fprintf(stderr, "OHNativeWindow %dx%d rc=%d lib=%s\n", width, height, err, lib);
-    if (err || width <= 0 || height <= 0) return "无法取得游戏窗口大小";
+    if (err) {
+        fprintf(stderr, "OHNativeWindow setup rc=%d\n", err);
+        return "无法设置游戏窗口大小";
+    }
+    game_window = window;
+    struct client_rect client;
+    if (!get_client_rect(window, &client) || client.right <= 0 || client.bottom <= 0)
+        return "无法取得游戏窗口大小";
+    width = client.right;
+    height = client.bottom;
+    fprintf(stderr, "OHNativeWindow %dx%d rc=0 lib=%s\n", width, height, lib);
     char size[48];
     snprintf(size, sizeof size, "%dx%d", width, height);
     setenv("ANDROID_WINDOW_SIZE", size, 1);
@@ -137,6 +171,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     if (mono64_init(lib, "mono", version, 0) < 0) return "无法启动 Mono 桥";
     android_window_set_native(window);
     android_window_set_size(width, height);
+    so_register_fake_lib("user32.dll", user_window);
     egl_glue_set_swap_done_hook(swapped, NULL);
     android_set_asset_apk(apk);
     // The imported player data uses desktop vSyncCount and targetFrameRate.
@@ -201,6 +236,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     }
     // The OHOS port of up_quit joins UnityMain before it returns.
     up_quit();
+    game_window = NULL;
     if (vsync) OH_NativeVSync_Destroy(vsync);
     return atomic_load(&frames) ? "已结束 Unity 会话" : "播放器在提交画面前结束";
 }
