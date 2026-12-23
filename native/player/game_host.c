@@ -14,9 +14,11 @@
 #include "egl_glue.h"
 #include "unityplayer.h"
 #include "mono64.h"
+#include "guest_api.h"
 
 const char *link_player(const char *dir, so_module **module, up_onload_fn *onload);
 void game_input_poll(void);
+int game_audio_active(void);
 
 static int load(void *user, const char *name)
 {
@@ -96,8 +98,6 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char size[48];
     snprintf(size, sizeof size, "%dx%d", width, height);
     setenv("ANDROID_WINDOW_SIZE", size, 1);
-    setenv("SO_PROP_ro_build_version_sdk", "30", 1);
-    setenv("SO_PROP_ro_build_version_release", "11", 1);
     setenv("UA_MONO64_MANAGED", managed, 1);
     if (loose) {
         char desktop[PATH_MAX];
@@ -125,7 +125,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         .package_name = "com.yiyi.unitylauncher", .apk_path = apk, .native_lib_dir = lib,
         .data_dir = data, .files_dir = files, .external_files_dir = files,
         .cache_dir = dir, .external_cache_dir = dir, .external_storage = data, .obb_dir = pack,
-        .version_code = 1, .meta_data = metadata, .sdk_int = 30, .os_release = "11",
+        .version_code = 1, .meta_data = metadata, .sdk_int = GUEST_API_LEVEL, .os_release = GUEST_RELEASE,
         .width = width, .height = height, .refresh_rate = 60, .density_dpi = 160,
         .language = "zh", .country = "CN", .cpu_count = (int)sysconf(_SC_NPROCESSORS_ONLN),
         .total_mem = (int64_t)sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGESIZE),
@@ -145,7 +145,12 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     fprintf(stderr, "Starting UnityMain\n");
     if (up_start(&cfg) != 0) return "Unity 初始化失败";
     fprintf(stderr, "UnityMain started\n");
+    int audio_seen = 0;
     while (!atomic_load(close_request) && up_running()) {
+        if (!audio_seen && game_audio_active()) {
+            audio_seen = 1;
+            fprintf(stderr, "OHAudio received non-silent PCM\n");
+        }
         game_input_poll();
         up_poll();
         usleep(4000);

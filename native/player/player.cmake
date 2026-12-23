@@ -8,7 +8,7 @@ set(T "${CMAKE_CURRENT_BINARY_DIR}/portmaster")
 set(patch "${CMAKE_CURRENT_LIST_DIR}/portmaster-ohos.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
 foreach(f loader/so_loader.c loader/hybris_compat.c jni/fakejni.c jni/unityplayer.c
-          android/shim_tables.c thirdparty/libhybris/hybris/common/hooks.c)
+          android/opensles.c thirdparty/libhybris/hybris/common/hooks.c)
     configure_file("${R}/${f}" "${T}/${f}" COPYONLY)
 endforeach()
 execute_process(COMMAND patch -s -p1 -i "${patch}" WORKING_DIRECTORY "${T}"
@@ -29,7 +29,8 @@ add_library(player SHARED
     ${R}/jni/up_android.c ${R}/jni/up_input.c ${R}/jni/up_softinput.c ${R}/jni/up_media.c
     ${R}/jni/up_fmod.c ${R}/jni/up_http.c ${R}/jni/up_legacy.c ${R}/jni/up_services.c
     ${R}/jni/up_tls.c ${R}/jni/up_unity6.c
-    ${T}/android/shim_tables.c ${R}/android/log_shim.c ${R}/android/native_window.c
+    ${R}/android/shim_tables.c ${T}/android/opensles.c
+    ${R}/android/log_shim.c ${R}/android/native_window.c
     ${R}/android/asset_manager.c ${R}/android/looper_input_sensor.c ${R}/android/choreographer.c
     ${R}/android/ndk_newer.c ${R}/android/media_ndk.c ${R}/android/egl_glue.c
     ${R}/media/um_vpx.c ${R}/media/um_audio.c ${R}/media/um_format.c ${R}/media/um_codec.c
@@ -43,7 +44,7 @@ target_include_directories(player PRIVATE "${CMAKE_CURRENT_LIST_DIR}" ${R}/loade
     ${H}/include ${H}/common ${R}/jni/include ${R}/jni ${R}/loader ${R}/android ${R}/host ${R}/mono64)
 target_compile_definitions(player PRIVATE UM_HAVE_MP4=1 _GNU_SOURCE _LARGEFILE64_SOURCE)
 target_compile_options(player PRIVATE -fvisibility=hidden -O2)
-target_link_libraries(player PRIVATE libhilog_ndk.z.so libnative_window.so libipc_capi.so dl m EGL GLESv3 z)
+target_link_libraries(player PRIVATE libhilog_ndk.z.so libnative_window.so libipc_capi.so libohaudio.so dl m EGL GLESv3 z)
 target_sources(launcher PRIVATE game_window.cpp)
 target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 target_link_libraries(launcher PRIVATE libnative_window.so libchild_process.so libipc_capi.so libhilog_ndk.z.so)

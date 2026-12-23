@@ -300,14 +300,43 @@
 -    if (pthread_timedjoin_np(g_main_thread, NULL, &ts) != 0) up_log("UnityMain did not exit within 4 s");
 +    int error = pthread_join(g_main_thread, NULL);
 +    if (error != 0) up_log("UnityMain join failed (%d)", error);
---- a/android/shim_tables.c
-+++ b/android/shim_tables.c
-@@ -177 +177 @@
--so_shim android_sles_shims[] = { SLES_FUNCS(ENT_FN) SLES_IIDS(ENT_VAR) { NULL, NULL } };
-+so_shim android_sles_shims[] = { { NULL, NULL } };
-@@ -180 +180 @@
--    LOG_FUNCS(ENT_FN) NDK_FUNCS(ENT_FN) SLES_FUNCS(ENT_FN) SLES_IIDS(ENT_VAR)
-+    LOG_FUNCS(ENT_FN) NDK_FUNCS(ENT_FN)
+--- a/android/opensles.c
++++ b/android/opensles.c
+@@ -35 +35 @@
+-#include <SDL2/SDL.h>
++#include "oh_pcm.h"
+@@ -119 +119 @@
+-            SDL_AudioDeviceID dev;
++            OH_AudioRenderer *dev;
+@@ -153,0 +154 @@
++#ifndef __OHOS__
+@@ -179 +180 @@
+-
++#endif
+@@ -368,3 +369,5 @@
+-    if (o->p.capture) fwrite(stream, 1, len, o->p.capture);
+-}
+-
++}
++
++#ifdef __OHOS__
++#include "oh_output.h"
++#else
+@@ -781 +784 @@
+-
++#endif
+@@ -861,3 +864,2 @@
+-            SDL_CloseAudioDevice(o->p.dev);   // waits for a running callback; we hold no lock
+-            o->p.dev = 0;
+-            if (o->state == SL_OBJECT_STATE_REALIZED) sdl_audio_release();
++            OH_AudioRenderer_Stop(o->p.dev);
++            OH_AudioRenderer_Release(o->p.dev);
+@@ -865,2 +866,0 @@
+-        writer_close(o);
+-        if (o->p.capture) fclose(o->p.capture);
+@@ -872,2 +871,0 @@
+-    } else if (o->kind == K_ENGINE && o->state == SL_OBJECT_STATE_REALIZED && o->e.sdl) {
+-        sdl_audio_release();
 --- a/thirdparty/libhybris/hybris/common/hooks.c
 +++ b/thirdparty/libhybris/hybris/common/hooks.c
 @@ -567,13 +566,0 @@

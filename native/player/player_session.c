@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "guest_tls.h"
+#include "guest_api.h"
 #include "so_loader.h"
 #include "android_shims.h"
 #include "egl_glue.h"
@@ -64,12 +65,13 @@ const char *link_player(const char *dir, so_module **module, up_onload_fn *entry
     fprintf(stderr, "Android TLS on two threads OK\n");
     char path[PATH_MAX];
     if (snprintf(path, sizeof(path), "%s/libunity.so", dir) >= (int)sizeof(path)) return "路径过长";
-    android_shims_set_api_level(30);
+    android_shims_set_api_level(GUEST_API_LEVEL);
     so_add_shims(egl_shims);
     so_add_shims(android_shims);
     so_add_shims(bionic_compat_table());
     so_register_fake_lib("liblog.so", android_log_shims);
     so_register_fake_lib("libandroid.so", android_ndk_shims);
+    so_register_fake_lib("libOpenSLES.so", android_sles_shims);
     so_map_library("libmediandk.so", NULL);
     so_map_library("libvulkan.so", NULL);
     so_set_library_path(dir);
@@ -99,7 +101,7 @@ static const char *load_player(const char *dir)
     const struct up_config config = {
         .package_name = "com.yiyi.unitylauncher",
         .files_dir = dir, .cache_dir = dir, .native_lib_dir = dir,
-        .os_release = "11", .sdk_int = 30, .language = "zh", .country = "CN"
+        .os_release = GUEST_RELEASE, .sdk_int = GUEST_API_LEVEL, .language = "zh", .country = "CN"
     };
     up_register_classes(&config);
     if (!ALooper_prepare(0) || !ALooper_forThread()) return "无法创建播放器主线程事件循环";
