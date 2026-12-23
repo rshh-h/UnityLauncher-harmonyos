@@ -71,7 +71,8 @@ export async function prepareManaged(game: Game, cacheDir: string,
   }
   await fs.mkdir(dst, true);
   const folder = 'players/' + game.unity;
-  const modules: string[] = player ? await player.resourceManager.getRawFileList(folder) : [];
+  const modules: string[] = player ? (await player.resourceManager.getRawFileList(folder))
+    .filter((name: string) => name.endsWith('.dll')) : [];
   if (player && !modules.includes('UnityEngine.CoreModule.dll')) {
     throw new Error('缺少 Unity ' + game.unity + ' 的 Android 播放器模块。');
   }
@@ -83,18 +84,35 @@ export async function prepareManaged(game: Game, cacheDir: string,
   }
   if (player) {
     for (const name of modules) {
-      const bytes = await player.resourceManager.getRawFileContent(folder + '/' + name);
-      const file = await fs.open(dst + '/' + name, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY);
-      try {
-        if (await fs.write(file.fd, bytes.buffer) !== bytes.byteLength) {
-          throw new Error('未完整写入 ' + name);
-        }
-      } finally {
-        await fs.close(file);
-      }
+      await copyModule(player, folder, dst, name);
     }
   }
   return dst;
+}
+
+async function copyModule(context: common.UIAbilityContext, folder: string, dst: string, name: string): Promise<void> {
+  const bytes = await context.resourceManager.getRawFileContent(folder + '/' + name);
+  const file = await fs.open(dst + '/' + name, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+  try {
+    if (await fs.write(file.fd, bytes.buffer) !== bytes.byteLength) {
+      throw new Error('未完整写入 ' + name);
+    }
+  } finally {
+    await fs.close(file);
+  }
+}
+
+export async function prepareEngine(context: common.UIAbilityContext, game: Game): Promise<string> {
+  await verifySource(game);
+  if (!/^6000\.0\.\d+f\d+$/.test(game.unity)) {
+    throw new Error('当前播放器检查只支持 Unity 6000.0 正式版。');
+  }
+  const dir = context.cacheDir + '/' + game.id + '/Player';
+  if (!(await fs.access(dir))) {
+    await fs.mkdir(dir, true);
+  }
+  await copyModule(context, 'players/' + game.unity, dir, 'libunity.so');
+  return dir;
 }
 
 function saveLibrary(filesDir: string, games: Game[]): void {

@@ -24,3 +24,5 @@ target_compile_features(session PRIVATE cxx_std_17)
 target_include_directories(session PRIVATE "${BRIDGE}")
 target_include_directories(session SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../../../../.local/mono-build")
 target_link_libraries(session PRIVATE libhilog_ndk.z.so)
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/player/player.cmake")

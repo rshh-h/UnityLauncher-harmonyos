@@ -1,0 +1,440 @@
+--- a/loader/so_loader.c
++++ b/loader/so_loader.c
+@@ -59,0 +60,3 @@
++#ifndef R_AARCH64_IRELATIVE
++#define R_AARCH64_IRELATIVE 1032
++#endif
+@@ -110 +113 @@
+-    size_t map_size;
++    size_t map_size, reserved_size;
+@@ -148 +151,9 @@
+-static pthread_mutex_t g_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
++static pthread_mutex_t g_lock;
++__attribute__((constructor)) static void init_recursive_lock(void)
++{
++    pthread_mutexattr_t attr;
++    pthread_mutexattr_init(&attr);
++    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
++    pthread_mutex_init(&g_lock, &attr);
++    pthread_mutexattr_destroy(&attr);
++}
+@@ -327 +338 @@
+-        { "libc.so", "libc.so.6" },
++        { "libc.so", "libc.so" },
+@@ -330,5 +341,5 @@
+-        { "libc.so.6", "libc.so.6" },
+-        { "libm.so", "libm.so.6" },
+-        { "libdl.so", "libdl.so.2" },
+-        { "libz.so", "libz.so.1" },
+-        { "libEGL.so", "libEGL.so.1" },
++        { "libc.so.6", "libc.so" },
++        { "libm.so", "libm.so" },
++        { "libdl.so", "libdl.so" },
++        { "libz.so", "libz.so" },
++        { "libEGL.so", "libEGL.so" },
+@@ -336,2 +347,2 @@
+-        { "libGLESv2.so", "libGLESv2.so.2" },
+-        { "libGLESv3.so", "libGLESv2.so.2" },
++        { "libGLESv2.so", "libGLESv2.so" },
++        { "libGLESv3.so", "libGLESv2.so" },
+@@ -872,32 +882,0 @@
+-}
+-
+-/* ------------------------------------------------------------------------ */
+-/* bionic's thread slots (AArch64): see so_loader.h */
+-
+-#define BIONIC_TLS_FIRST 2          /* slots 0 and 1 are glibc's TCB (dtv, unused word) */
+-#define BIONIC_TLS_GUARD 5          /* TLS_SLOT_STACK_GUARD, tpidr_el0 + 0x28 */
+-#define BIONIC_TLS_LAST 7           /* TLS_SLOT_ART_THREAD_SELF: the last of bionic's fixed slots */
+-/* The stack protector's canary. Each frame compares the canary it stored on entry with the slot
+- * when it returns, so the value only has to stay the same for the life of a thread; a fixed one
+- * spares rewriting the executable's TLS image (read only after relocation). The zero low byte
+- * stops string overruns from copying it out or over it, as with bionic's and glibc's random ones. */
+-#define BIONIC_TLS_GUARD_VALUE 0x5ca1ab1e0d15ea00ul
+-
+-/* The only initialized thread-local data in the executable (everything else is zero, in .tbss,
+- * which the linker places after .tdata), so this is the start of the executable's static TLS
+- * block, which glibc puts right after its 16-byte TCB in every thread: slots 2-7 are ours, and
+- * each new thread gets the canary from the block's initialization image. */
+-static __attribute__((aligned(16), used)) __thread uintptr_t
+-    bionic_tls[BIONIC_TLS_LAST - BIONIC_TLS_FIRST + 1] = { [BIONIC_TLS_GUARD - BIONIC_TLS_FIRST] = BIONIC_TLS_GUARD_VALUE };
+-
+-static int bionic_tls_check(void)
+-{
+-    uintptr_t tp;
+-    __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
+-    if ((uintptr_t)&bionic_tls[0] == tp + 8 * BIONIC_TLS_FIRST &&
+-        bionic_tls[BIONIC_TLS_GUARD - BIONIC_TLS_FIRST] == BIONIC_TLS_GUARD_VALUE)
+-        return 0;
+-    set_err("bionic's thread slots are at %p, Android code expects them at tpidr_el0 + 16 = %p: link "
+-            "libsoloader.a into the executable and give no other thread-local variable of the executable "
+-            "an initial value or an alignment above 16 (so_loader.h)", (void *)&bionic_tls[0], (void *)(tp + 16));
+-    return -1;
+@@ -907,86 +886,2 @@
+-/* bionic's TLS_SLOT_THREAD_ID (both architectures; so_loader.h) */
+-
+-/* Slot 1 (thread pointer + 4 / + 8) is bionic's pthread_internal_t of the thread; mimalloc,
+- * inside libunity from Unity 6000.6, takes it as its thread id (_mi_thread_id: mrc p15 /
+- * mrs tpidr_el0, then [tp + one word]). In glibc's TCB that word is unused and zero, so every
+- * thread had id 0, mimalloc's "no owner": blocks freed by other threads were treated as the
+- * freeing thread's own, and heaps broke (SIGSEGV in _mi_theap_malloc_zero, Mono asserting in
+- * mono_thread_info_current). The word gets the thread pointer itself, unique per live thread:
+- * for the thread that loads the first library, and for every thread created through
+- * pthread_create below (the executable's definition, which the host's code, libhybris's hook for
+- * Android code and the shared libraries, which reference it, all bind to). */
+-static inline uintptr_t *thread_pointer(void)
+-{
+-    uintptr_t *tp;
+-    __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
+-    return tp;
+-}
+-
+-void so_thread_slots(void)
+-{
+-    uintptr_t *tp = thread_pointer();
+-    if (!tp[1]) tp[1] = (uintptr_t)tp;
+-}
+-
+-struct thread_start { void *(*fn)(void *); void *arg; };
+-
+-/* the host's thread placement (runtime/host/threads.c, UA_AFFINITY / UA_NICE): a new thread gets the '*' rule, not
+- * its creator's cores (weak: absent in the loader's own tests) */
+-void so_thread_born(void) __attribute__((weak));
+-
+-static void *thread_start(void *p)
+-{
+-    struct thread_start s = *(struct thread_start *)p;
+-    free(p);
+-    so_thread_slots();
+-    if (so_thread_born) so_thread_born();
+-    return s.fn(s.arg);
+-}
+-
+-int pthread_create(pthread_t *th, const pthread_attr_t *attr, void *(*fn)(void *), void *arg)
+-{
+-    static int (*real)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+-    if (!real) {
+-        real = (int (*)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *))dlsym(RTLD_NEXT, "pthread_create");
+-        if (!real) return EAGAIN;
+-    }
+-    struct thread_start *s = malloc(sizeof *s);
+-    if (!s) return EAGAIN;
+-    s->fn = fn;
+-    s->arg = arg;
+-    int r = real(th, attr, thread_start, s);
+-    if (r == EAGAIN || r == ENOMEM) {
+-        /* glibc gives a thread the stack size of ulimit -s (often 8 MB; Android: 1 MB): in a 32-bit process the
+-         * address space for another one can run out, and a caller that does not check (Unity 2017.4's
+-         * PlatformThread::Create) then waits for a thread that never started (a video clip switch froze the game,
+-         * 1 GB RK3326 handheld, 2026-11-12). Once more with Android's 1 MB; logged either way. */
+-        size_t size = 0, guard = 0;
+-        int detach = PTHREAD_CREATE_JOINABLE;
+-        if (attr) { pthread_attr_getstacksize(attr, &size); pthread_attr_getguardsize(attr, &guard); pthread_attr_getdetachstate(attr, &detach); }
+-        else { pthread_attr_t d; if (!pthread_getattr_default_np(&d)) { pthread_attr_getstacksize(&d, &size); pthread_attr_destroy(&d); } }
+-        long vm = 0;
+-        FILE *f = fopen("/proc/self/status", "r");
+-        char line[128];
+-        while (f && fgets(line, sizeof line, f)) if (!strncmp(line, "VmSize:", 7)) vm = atol(line + 7) / 1024;
+-        if (f) fclose(f);
+-        int r2 = r;
+-        if (size > (1u << 20)) {
+-            pthread_attr_t a;
+-            pthread_attr_init(&a);
+-            pthread_attr_setstacksize(&a, 1u << 20);
+-            if (guard) pthread_attr_setguardsize(&a, guard);
+-            pthread_attr_setdetachstate(&a, detach);
+-            r2 = real(th, &a, thread_start, s);
+-            pthread_attr_destroy(&a);
+-        }
+-        fprintf(stderr, "[loader] pthread_create: %s with a %zu KB stack (address space %ld MB)%s\n", strerror(r),
+-                size / 1024, vm, size > (1u << 20) ? (r2 ? ": with 1 MB too" : ": with 1 MB it starts") : "");
+-        r = r2;
+-    } else if (r) {
+-        fprintf(stderr, "[loader] pthread_create: %s\n", strerror(r));
+-    }
+-    if (r) free(s);
+-    return r;
+-}
+-
+-/* ------------------------------------------------------------------------ */
++/* The Android ELF cannot use the native process's thread slots. */
++#include "guest_tls.h"
+@@ -1096 +991,2 @@
+-    void *res = mmap(NULL, hi - lo, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
++    m->reserved_size = hi - lo + OH_TLS_RESERVE;
++    void *res = mmap(NULL, m->reserved_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+@@ -1114 +1010,3 @@
+-            if ((p->p_offset & (PAGE_SZ - 1)) == (p->p_vaddr & (PAGE_SZ - 1)))
++            /* Translated AArch64 instructions belong in the runtime code buffer.
++               Retain private file-backed pages for unmodified data only. */
++            if (!(p->p_flags & PF_X) && (p->p_offset & (PAGE_SZ - 1)) == (p->p_vaddr & (PAGE_SZ - 1)))
+@@ -1299,2 +1197 @@
+-    if (bionic_tls_check() < 0) return NULL;
+-    so_thread_slots();
++
+@@ -1379,0 +1277,5 @@
++    if (oh_player_thread_abi(m->bias, ph, eh.e_phnum, m->map_start + m->map_size) != 0) {
++        set_err("%s: thread ABI not supported", m->name);
++        free(rc.irel);
++        goto fail;
++    }
+@@ -1382 +1284,5 @@
+-        mprotect((void *)m->segs[i].start, m->segs[i].len, m->segs[i].prot);
++        if (mprotect((void *)m->segs[i].start, m->segs[i].len, m->segs[i].prot) != 0) {
++            set_err("%s: unable to protect segment %d: %s", path, i, strerror(errno));
++            free(rc.irel);
++            goto fail;
++        }
+@@ -1386,2 +1292,5 @@
+-    if (m->relro_end > m->relro_start && !getenv("SO_NO_RELRO"))
+-        mprotect((void *)m->relro_start, m->relro_end - m->relro_start, PROT_READ);
++    if (m->relro_end > m->relro_start &&
++        mprotect((void *)m->relro_start, m->relro_end - m->relro_start, PROT_READ) != 0) {
++        set_err("%s: cannot protect RELRO: %s", path, strerror(errno));
++        goto fail;
++    }
+@@ -1409 +1318 @@
+-    if (m->map_start) munmap((void *)m->map_start, m->map_size);
++    if (m->map_start) munmap((void *)m->map_start, m->reserved_size);
+--- a/loader/hybris_compat.c
++++ b/loader/hybris_compat.c
+@@ -708,40 +708 @@
+-/* A deadlock in the game's own code: a thread that holds a mutex joins (pthread_join) a thread that waits
+- * for that mutex. Unity 2017.4's video player does it when it switches clips: it locks the player, prepares
+- * the next clip and then stops the old clip's thread, which may be waiting for that lock by then. On a
+- * phone the window is short; here, where preparing a clip (and opening a hardware decoder) takes longer,
+- * it came every few dozen switches, and the game froze. So a lock that has been waited for 250 ms checks
+- * whether its owner is joining the waiting thread; if so, the waiting thread goes on without the lock (its
+- * unlock then does nothing), reaches its stop flag and ends, and the join returns. Nothing else changes. */
+-#define JOINERS_MAX 32
+-static struct { pid_t joiner; pthread_t target; } g_joiners[JOINERS_MAX];
+-static pthread_mutex_t g_joiners_mu = PTHREAD_MUTEX_INITIALIZER;
+-#define PHANTOM_MAX 8
+-static __thread void *t_phantom[PHANTOM_MAX];   /* mutexes this thread went on without */
+-static __thread int t_nphantom;
+-static int bionic_pthread_join(pthread_t t, void **ret)
+-{
+-    pid_t me = (pid_t)syscall(SYS_gettid);
+-    int slot = -1;
+-    pthread_mutex_lock(&g_joiners_mu);
+-    for (int i = 0; i < JOINERS_MAX && slot < 0; i++)
+-        if (!g_joiners[i].joiner) { g_joiners[i].joiner = me; g_joiners[i].target = t; slot = i; }
+-    pthread_mutex_unlock(&g_joiners_mu);
+-    int r = pthread_join(t, ret);
+-    if (slot >= 0) { pthread_mutex_lock(&g_joiners_mu); g_joiners[slot].joiner = 0; pthread_mutex_unlock(&g_joiners_mu); }
+-    return r;
+-}
+-static int joins_me(pid_t owner)
+-{
+-    pthread_t self = pthread_self();
+-    int r = 0;
+-    pthread_mutex_lock(&g_joiners_mu);
+-    for (int i = 0; i < JOINERS_MAX; i++)
+-        if (g_joiners[i].joiner == owner && pthread_equal(g_joiners[i].target, self)) r = 1;
+-    pthread_mutex_unlock(&g_joiners_mu);
+-    return r;
+-}
+-static int phantom_held(void *m)
+-{
+-    for (int i = 0; i < t_nphantom; i++) if (t_phantom[i] == m) return 1;
+-    return 0;
+-}
++/* The OHOS mutex is opaque. Preserve ownership and use the host locking contract. */
+@@ -752,19 +713 @@
+-    pthread_mutex_t *x = mutex_of(m);
+-    int r = pthread_mutex_trylock(x);
+-    while (r == EBUSY || r == ETIMEDOUT) {
+-        struct timespec t;
+-        clock_gettime(CLOCK_REALTIME, &t);
+-        t.tv_nsec += 250000000L;
+-        if (t.tv_nsec >= 1000000000L) { t.tv_sec++; t.tv_nsec -= 1000000000L; }
+-        r = pthread_mutex_timedlock(x, &t);
+-        if (r != ETIMEDOUT) break;
+-        pid_t owner = x->__data.__owner;
+-        if (owner && t_nphantom < PHANTOM_MAX && joins_me(owner)) {
+-            fprintf(stderr, "[bionic] thread %ld waits for a lock that thread %d holds while it waits for this thread "
+-                    "to end (pthread_join): it goes on without the lock (a deadlock in the game's own code)\n",
+-                    (long)syscall(SYS_gettid), (int)owner);
+-            t_phantom[t_nphantom++] = m;
+-            return 0;
+-        }
+-    }
+-    return r;
++    return pthread_mutex_lock(mutex_of(m));
+@@ -781,2 +723,0 @@
+-    for (int i = 0; i < t_nphantom; i++)                       /* went on without it (above): nothing to unlock */
+-        if (t_phantom[i] == m) { t_phantom[i] = t_phantom[--t_nphantom]; return 0; }
+@@ -872,2 +812,0 @@
+-/* a wait on a mutex this thread went on without (bionic_mutex_lock): a short pause, as a spurious wakeup */
+-static int phantom_wait(void) { usleep(10000); return 0; }
+@@ -883 +821,0 @@
+-    if (t_nphantom && phantom_held(m)) return phantom_wait();
+@@ -895 +832,0 @@
+-    if (t_nphantom && phantom_held(m)) return phantom_wait();
+@@ -901 +837,0 @@
+-    if (t_nphantom && phantom_held(m)) return phantom_wait();
+@@ -1387,0 +1324 @@
++    { "__gnu_strerror_r", (void *)_hybris_hook__gnu_strerror_r },
+@@ -1413 +1350 @@
+-    { "pthread_join", (void *)bionic_pthread_join },
++    { "pthread_join", (void *)pthread_join },
+--- a/jni/fakejni.c
++++ b/jni/fakejni.c
+@@ -131 +131,9 @@
+-static pthread_mutex_t G = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
++static pthread_mutex_t G;
++__attribute__((constructor)) static void init_recursive_lock(void)
++{
++    pthread_mutexattr_t attr;
++    pthread_mutexattr_init(&attr);
++    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
++    pthread_mutex_init(&G, &attr);
++    pthread_mutexattr_destroy(&attr);
++}
+--- a/jni/unityplayer.c
++++ b/jni/unityplayer.c
+@@ -558,4 +558,2 @@
+-    struct timespec ts;
+-    clock_gettime(CLOCK_REALTIME, &ts);
+-    ts.tv_sec += 4;
+-    if (pthread_timedjoin_np(g_main_thread, NULL, &ts) != 0) up_log("UnityMain did not exit within 4 s");
++    int error = pthread_join(g_main_thread, NULL);
++    if (error != 0) up_log("UnityMain join failed (%d)", error);
+--- a/android/shim_tables.c
++++ b/android/shim_tables.c
+@@ -177 +177 @@
+-so_shim android_sles_shims[] = { SLES_FUNCS(ENT_FN) SLES_IIDS(ENT_VAR) { NULL, NULL } };
++so_shim android_sles_shims[] = { { NULL, NULL } };
+@@ -180 +180 @@
+-    LOG_FUNCS(ENT_FN) NDK_FUNCS(ENT_FN) SLES_FUNCS(ENT_FN) SLES_IIDS(ENT_VAR)
++    LOG_FUNCS(ENT_FN) NDK_FUNCS(ENT_FN)
+--- a/thirdparty/libhybris/hybris/common/hooks.c
++++ b/thirdparty/libhybris/hybris/common/hooks.c
+@@ -567,13 +566,0 @@
+-
+-static int _hybris_hook_pthread_attr_setstackaddr(pthread_attr_t *__attr, void *stack_addr)
+-{
+-    pthread_attr_t *realattr = (pthread_attr_t *) *(uintptr_t *) __attr;
+-
+-    TRACE_HOOK("attr %p stack addr %p", __attr, stack_addr);
+-
+-    return pthread_attr_setstackaddr(realattr, stack_addr);
+-}
+-
+-static int _hybris_hook_pthread_attr_getstackaddr(pthread_attr_t const *__attr, void **stack_addr)
+-{
+-    pthread_attr_t *realattr = (pthread_attr_t *) *(uintptr_t *) __attr;
+@@ -581 +567,0 @@
+-    TRACE_HOOK("attr %p stack addr %p", __attr, stack_addr);
+@@ -583,2 +568,0 @@
+-    return pthread_attr_getstackaddr(realattr, stack_addr);
+-}
+@@ -920,7 +903,0 @@
+-        /* Bionic and glibc implementations of pthread_cond_destroy are different.
+-         * Bionic implementation does not block whereas the glibc implementation
+-         * requires that there are no threads waiting for the condition variable
+-         * when it is destroyed and bionic code does not always follow this
+-         * requirement. To prevent deadlocks reset the reference count of the
+-         * condition variable. */
+-        realcond->__data.__wrefs = 0;
+@@ -1214,3 +1190,0 @@
+-int _hybris_hook_pthread_rwlockattr_setkind_np(pthread_rwlockattr_t *attr, int pref)
+-{
+-    pthread_rwlockattr_t *realattr = (pthread_rwlockattr_t *) *(uintptr_t *) attr;
+@@ -1218 +1191,0 @@
+-    TRACE_HOOK("attr %p pref %i", attr, pref);
+@@ -1220,12 +1192,0 @@
+-    return pthread_rwlockattr_setkind_np(realattr, pref);
+-}
+-
+-int _hybris_hook_pthread_rwlockattr_getkind_np(const pthread_rwlockattr_t *attr, int *pref)
+-{
+-    pthread_rwlockattr_t *realattr = (pthread_rwlockattr_t *) *(uintptr_t *) attr;
+-
+-    TRACE_HOOK("attr %p pref %p", attr, pref);
+-
+-    return pthread_rwlockattr_getkind_np(realattr, pref);
+-}
+-
+@@ -1587,6 +1548,4 @@
+-    fpos_t my_fpos;
+-    int ret = fgetpos(_get_actual_fp(fp), &my_fpos);
+-
+-    *pos = my_fpos.__pos;
+-
+-    return ret;
++    off_t offset = ftello(_get_actual_fp(fp));
++    if (offset < 0) return -1;
++    *pos = offset;
++    return 0;
+@@ -1599,6 +1558,4 @@
+-    fpos64_t my_fpos;
+-    int ret = fgetpos64(_get_actual_fp(fp), &my_fpos);
+-
+-    *pos = my_fpos.__pos;
+-
+-    return ret;
++    off_t offset = ftello(_get_actual_fp(fp));
++    if (offset < 0) return -1;
++    *pos = offset;
++    return 0;
+@@ -1702,5 +1659 @@
+-    fpos_t my_fpos;
+-    my_fpos.__pos = *pos;
+-    memset(&my_fpos.__state, 0, sizeof(mbstate_t));
+-
+-    return fsetpos(_get_actual_fp(fp), &my_fpos);
++    return fseeko(_get_actual_fp(fp), *pos, SEEK_SET);
+@@ -1713,5 +1666 @@
+-    fpos64_t my_fpos;
+-    my_fpos.__pos = *pos;
+-    memset(&my_fpos.__state, 0, sizeof(mbstate_t));
+-
+-    return fsetpos64(_get_actual_fp(fp), &my_fpos);
++    return fseeko(_get_actual_fp(fp), *pos, SEEK_SET);
+@@ -1968 +1917,2 @@
+-    return getw(_get_actual_fp(fp));
++    int v;
++    return fread(&v, sizeof(v), 1, _get_actual_fp(fp)) == 1 ? v : EOF;
+@@ -2077,5 +2026,0 @@
+-static int _hybris_hook_versionsort(struct bionic_dirent **a,
+-                          struct bionic_dirent **b)
+-{
+-    return strverscmp((*a)->d_name, (*b)->d_name);
+-}
+@@ -2096 +2041,2 @@
+-    int res = scandirat(fd, dir, &namelist_r, NULL, NULL);
++    if (fd != AT_FDCWD && dir[0] != '/') { errno = ENOTSUP; return -1; }
++    int res = scandir(dir, &namelist_r, NULL, NULL);
+@@ -2406 +2352,4 @@
+-__THROW int _hybris_hook___sprintf_chk (char *__restrict __s, int __flag, size_t __slen,
++extern int __vsprintf_chk(char *, int, size_t, const char *, va_list);
++extern int __vsnprintf_chk(char *, size_t, int, size_t, const char *, va_list);
++
++int _hybris_hook___sprintf_chk (char *__restrict __s, int __flag, size_t __slen,
+@@ -2417 +2366 @@
+-__THROW int _hybris_hook___snprintf_chk (char *__restrict __s, size_t __n, int __flag,
++int _hybris_hook___snprintf_chk (char *__restrict __s, size_t __n, int __flag,
+@@ -2547 +2496 @@
+-    return strerror_r(errnum, buf, buf_len);
++    return strerror_r(errnum, buf, buf_len) == 0 ? buf : strerror(errnum);
+@@ -2988 +2936,0 @@
+-    HOOK_DIRECT_NO_DEBUG(pvalloc),
+@@ -3004 +2952 @@
+-    HOOK_DIRECT_NO_DEBUG(rindex),
++    HOOK_TO(rindex, strrchr),
+@@ -3104,2 +3051,0 @@
+-    HOOK_INDIRECT(pthread_attr_setstackaddr),
+-    HOOK_INDIRECT(pthread_attr_getstackaddr),
+@@ -3193 +3138,0 @@
+-    HOOK_TO(__progname, &program_invocation_name),
+@@ -3236 +3180,0 @@
+-    HOOK_INDIRECT(versionsort),
+@@ -3294,2 +3237,0 @@
+-    HOOK_INDIRECT(pthread_rwlockattr_getkind_np),
+-    HOOK_INDIRECT(pthread_rwlockattr_setkind_np),
+@@ -3331 +3272,0 @@
+-    HOOK_DIRECT_NO_DEBUG(wmempcpy),
+@@ -3399,2 +3339,0 @@
+-    HOOK_INDIRECT(scandirat),
+-    HOOK_TO(scandirat64, _hybris_hook_scandirat),

@@ -10,6 +10,7 @@
 
 ```sh
 git submodule update --init upstream/portmaster-unity
+git -C upstream/portmaster-unity submodule update --init runtime/thirdparty/libhybris
 tools/build-core.sh --locked
 tools/build-mono.sh
 ```
@@ -29,7 +30,9 @@ python3 tools/stage-player.py 6000.0.61f1 .local/engine-6000.0.61f1
 python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
 ```
 
-脚本校验同目录播放器版本及架构，仅将托管模块放入本机调试资源目录。未提供的版本不会从其他版本中猜选。调试包包含本机提供的第三方模块，不随仓库提供。点击「检查 Unity 接口」会在独立缓存里使用这些模块，保留游戏程序集，通过 PortMaster 的桥接库调用向量点积。结果见[真机记录](../docs/03-windows.md#真机验证-unity-脚本接口)。
+脚本校验同目录播放器版本及架构，将托管模块和 ARM64 libunity.so 放入本机调试资源目录。未提供的版本不会从其他版本中猜选。调试包包含本机提供的第三方模块，不随仓库提供。点击「检查 Unity 接口」会在独立缓存里使用这些模块，保留游戏程序集，通过 PortMaster 的桥接库调用向量点积。结果见[真机记录](../docs/03-windows.md#真机验证-unity-脚本接口)。
+
+点击「加载播放器」会在独立子进程中从签名包提取的播放器副本完成动态链接、执行构造函数并检查 JNI 注册结果。构建使用 patch 命令对[构建目录中的上游副本](../native/player/player.cmake)应用鸿蒙适配。此按钮不会进入游戏。
 
 ## 第一次调试签名
 

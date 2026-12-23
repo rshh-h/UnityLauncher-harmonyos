@@ -43,14 +43,14 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'wine'): Promise<void> {
+  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'wine'): Promise<void> {
     const comparison = mode === 'wine';
     this.testedId = game.id;
     this.testing = true;
     this.result = comparison ? '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
-      this.result = comparison ? await runComparison(this.context, game) :
-        await checkRuntime(game, this.context, mode === 'bridge');
+      this.result = mode === 'wine' ? await runComparison(this.context, game) :
+        await checkRuntime(game, this.context, mode);
     } catch (error) {
       this.result = (comparison ? '对照启动失败 · ' : '运行检查失败 · ') + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
@@ -147,6 +147,10 @@ struct Index {
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
                   .onClick(() => this.testGame(game, 'bridge'))
+                Button('加载播放器')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.testGame(game, 'player'))
               }
               if (game.platform === 'Windows' && game.arch === 'x86_64') {
                 Button('WineHua 对照运行')
@@ -208,7 +212,7 @@ struct Index {
         .borderRadius(22)
         .backgroundColor('#132336')
 
-        Text('原生路径已接入 Mono 检查。WineHua 使用 Windows 兼容层。')
+        Text('加载播放器只检查初始化和渲染入口。实际场景仍在适配。WineHua 使用 Windows 兼容层。')
           .fontSize(14)
           .lineHeight(22)
           .fontColor('#A8BDD2')

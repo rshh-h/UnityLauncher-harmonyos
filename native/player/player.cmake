@@ -1,0 +1,44 @@
+# Build only the Android compatibility components. Leave the Linux SDL host and
+# the original submodules untouched, with all patched sources in the build tree.
+enable_language(ASM)
+get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+set(R "${ROOT}/upstream/portmaster-unity/runtime")
+set(H "${R}/thirdparty/libhybris/hybris")
+set(T "${CMAKE_CURRENT_BINARY_DIR}/portmaster")
+set(patch "${CMAKE_CURRENT_LIST_DIR}/portmaster-ohos.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
+foreach(f loader/so_loader.c loader/hybris_compat.c jni/fakejni.c jni/unityplayer.c
+          android/shim_tables.c thirdparty/libhybris/hybris/common/hooks.c)
+    configure_file("${R}/${f}" "${T}/${f}" COPYONLY)
+endforeach()
+execute_process(COMMAND patch -s -p1 -i "${patch}" WORKING_DIRECTORY "${T}"
+                RESULT_VARIABLE patch_error)
+if(patch_error)
+    message(FATAL_ERROR "PortMaster OHOS patch did not apply. Check both pinned submodules.")
+endif()
+
+add_library(player SHARED
+    ${CMAKE_CURRENT_LIST_DIR}/player_session.c
+    ${CMAKE_CURRENT_LIST_DIR}/guest_tls.c
+    ${CMAKE_CURRENT_LIST_DIR}/guest_tls.S
+    ${T}/loader/so_loader.c ${T}/loader/hybris_compat.c
+    ${R}/loader/relayout.c ${R}/loader/eglproc.c ${R}/loader/fastclock.c ${R}/loader/bionic_setjmp.S
+    ${T}/jni/fakejni.c ${T}/jni/unityplayer.c
+    ${R}/jni/up_android.c ${R}/jni/up_input.c ${R}/jni/up_softinput.c ${R}/jni/up_media.c
+    ${R}/jni/up_fmod.c ${R}/jni/up_http.c ${R}/jni/up_legacy.c ${R}/jni/up_services.c
+    ${R}/jni/up_tls.c ${R}/jni/up_unity6.c
+    ${T}/android/shim_tables.c ${R}/android/log_shim.c ${R}/android/native_window.c
+    ${R}/android/asset_manager.c ${R}/android/looper_input_sensor.c ${R}/android/choreographer.c
+    ${R}/android/ndk_newer.c ${R}/android/media_ndk.c ${R}/android/egl_glue.c
+    ${R}/media/um_vpx.c ${R}/media/um_audio.c ${R}/media/um_format.c ${R}/media/um_codec.c
+    ${R}/media/um_extractor.c ${R}/media/um_webm.c ${R}/media/um_mp4.c ${R}/media/um_stubs.c
+    ${R}/media/um_surface.c ${R}/media/um_pmhwdec.c
+    ${H}/common/sysconf.c ${H}/common/hooks_shm.c ${H}/common/logging.c
+    ${H}/common/legacy_properties/properties.c ${H}/common/legacy_properties/cache.c
+    ${H}/common/legacy_properties/runtime_cache.c ${H}/properties/hybris_properties.c
+    ${H}/common/dso_handle_counters.cpp)
+target_include_directories(player PRIVATE "${CMAKE_CURRENT_LIST_DIR}" ${R}/loader/hybris
+    ${H}/include ${H}/common ${R}/jni/include ${R}/jni ${R}/loader ${R}/android ${R}/host ${R}/mono64)
+target_compile_definitions(player PRIVATE UM_HAVE_MP4=1 _GNU_SOURCE _LARGEFILE64_SOURCE)
+target_compile_options(player PRIVATE -fvisibility=hidden -O2)
+target_link_libraries(player PRIVATE libhilog_ndk.z.so dl m EGL GLESv3 z)

@@ -27,6 +27,7 @@ def stage(version, android):
         raise ValueError(f'发现遗留模块，请核查 {path}')
     for src in modules:
         shutil.copyfile(src, path / src.name)
+    (path / 'libunity.so').write_bytes(engine)
     print(version, len(modules), 'modules, libunity SHA-256', hashlib.sha256(engine).hexdigest())
 
 

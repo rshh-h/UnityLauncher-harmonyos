@@ -28,7 +28,7 @@
 
 ## 本轮要定的边界
 
-**上游建议。** 以 [wild1walker/portmaster-unity](https://github.com/wild1walker/portmaster-unity) 作为运行核心的修改基线。鸿蒙应用和发行配置在本项目维护。播放器获取与分发方式、进程方案和目标设备上的 JIT 能力仍待确认。
+**运行核心。** 以 [wild1walker/portmaster-unity](https://github.com/wild1walker/portmaster-unity) 为基线。已在鸿蒙原生子进程验证 ARM64 Mono JIT、Unity 脚本桥和[两版播放器加载](docs/03-windows.md#真机验证-arm64-播放器加载)。播放器来自本机提供的 Unity Android Build Support，公开发行方式未定。
 
 **D08 待定 · 只有 x64 机器码时的验收边界。** Windows 样本先如实报告架构限制。兼容运行能否计入首版的可玩范围另行讨论，不能计作 ARM64 原生运行。后续可按 D06 对照其他桌面版本。
 

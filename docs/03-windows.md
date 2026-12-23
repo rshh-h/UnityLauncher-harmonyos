@@ -75,3 +75,17 @@
 设备缓存的 UnityEngine.CoreModule.dll 与对应 Android 模块完整哈希一致，Assembly-CSharp.dll 与 Windows 原件完整哈希一致。两个版本的 `il2cpp_domain_assembly_open` 均能打开游戏主程序集。通过 `il2cpp_runtime_invoke` 调用 UnityEngine.Vector3.Dot，输入 (1, 2, 3) 和 (4, 5, 6)，三次都返回 32。反向测试中，用 61f1 的模块指定 83f1，准备脚本在复制前拒绝。
 
 这里的 libil2cpp.so 实现了一组让播放器调用 Mono 的接口。未运行 Windows IL2CPP 游戏。宿主尚未装载 libunity.so，初始化记录为 0 个引擎内部调用。实际场景、图形、音频和插件仍需验证。已观察到 /proc/stat 访问警告和缓存调用优化不可用的提示。
+
+## 真机验证 ARM64 播放器加载
+
+2026-12-23。调试签名 HAP SHA-256 为 `6e20f85d3f3e013f5f0eec59b1a8dbf70fca70510bdf59badf9a7f0d40c9047e`。在同一应用按 A、B、A 依次点「加载播放器」。[子进程入口](../native/player/player_session.c)验证两个线程的 Android 线程局部存储彼此独立，再装载对应版本，要求未解析符号为 0。三次 JNI_OnLoad 均返回 0x10006，均找到 initJni 与 nativeRender。
+
+| 设备时间 | 构建 | 子进程 | 缓存 libunity.so SHA-256 前缀 | Android 线程指针读取点数 |
+| --- | --- | --- | --- | --- |
+| 19:29:31 | A · 6000.0.61f1 | 58043 | d42a6805f3463080 | 4583 |
+| 19:29:45 | B · 6000.0.83f1 | 58143 | 4413b91d93296bbf | 4760 |
+| 19:29:54 | A · 6000.0.61f1 | 58231 | d42a6805f3463080 | 4583 |
+
+鸿蒙与 Android 使用不同的线程内存布局。[适配层](../native/player/guest_tls.c)为每个线程分配独立的 Android 槽位，只在播放器的进程内代码副本中转换读取指令，保留鸿蒙线程指针及原文件。写入和执行权限分开。现仅验证 4096 字节内存页。补齐错误信息接口 __gnu_strerror_r，在播放器注册前准备事件循环，修复了未链接符号与缺失 Looper。
+
+此处未调用上述两个方法。日志中 GameActivity、AR、相机、免提、音量、无障碍、软键盘等 7 个类仍是占位实现。音频输出和视频解码尚未接入。没有原生首帧、游戏脚本交互或帧率证据。
