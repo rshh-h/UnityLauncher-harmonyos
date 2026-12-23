@@ -1,6 +1,10 @@
 #include "napi/native_api.h"
 #include <sys/utsname.h>
 #include <unistd.h>
+#include <string>
+
+extern "C" char *scan_library(const char *path);
+extern "C" void free_report(char *report);
 
 namespace {
 napi_value GetSystemInfo(napi_env env, napi_callback_info)
@@ -26,12 +30,32 @@ napi_value GetSystemInfo(napi_env env, napi_callback_info)
     return result;
 }
 
+napi_value ScanLibrary(napi_env env, napi_callback_info info)
+{
+    size_t count = 1;
+    napi_value arg = nullptr;
+    size_t length = 0;
+    napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr);
+    if (!count || napi_get_value_string_utf8(env, arg, nullptr, 0, &length) != napi_ok || length == 0) {
+        napi_throw_type_error(env, nullptr, "Missing game directory");
+        return nullptr;
+    }
+    std::string path(length, '\0');
+    napi_get_value_string_utf8(env, arg, path.data(), length + 1, &length);
+    char *json = scan_library(path.c_str());
+    napi_value report = nullptr;
+    napi_create_string_utf8(env, json, NAPI_AUTO_LENGTH, &report);
+    free_report(json);
+    return report;
+}
+
 napi_value Init(napi_env env, napi_value exports)
 {
-    napi_property_descriptor method = {
-        "getSystemInfo", nullptr, GetSystemInfo, nullptr, nullptr, nullptr, napi_default, nullptr
+    napi_property_descriptor methods[] = {
+        {"getSystemInfo", nullptr, GetSystemInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"scanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr}
     };
-    napi_define_properties(env, exports, 1, &method);
+    napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
     return exports;
 }
 

@@ -1,0 +1,3 @@
+[submodule "upstream/portmaster-unity"]
+	path = upstream/portmaster-unity
+	url = https://github.com/wild1walker/portmaster-unity.git

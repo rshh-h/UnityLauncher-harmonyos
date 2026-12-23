@@ -1,6 +1,6 @@
 # Windows 首轮样本记录
 
-2026-12-23。用于[运行架构讨论](02-architecture.md)。A 有真机文件证据，B 有公开清单。两款均没有本项目的帧率、进程加载或游戏可玩性结论。
+2026-12-23。用于[运行架构讨论](02-architecture.md)。两款游戏都有真机导入记录。两款均没有本项目的帧率、进程加载或游戏可玩性结论。
 
 ## A · 空洞骑士
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | `hollow_knight_Data/globalgamemanagers` 中的版本为 `6000.0.61f1` | 从这一版 Unity 6 的资源布局和脚本接口开始评估 |
 | `hollow_knight.exe`、`UnityPlayer.dll` 和 `MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll` 均为 Windows x86-64 | ARM64 路径需要匹配的播放器和运行库 |
-| `Managed` 有 134 个 DLL，`Assembly-CSharp.dll` 为 3,652,608 字节。标准位置未见 `GameAssembly.dll` 和 `global-metadata.dat` | 文件组合符合 Mono 发行版。未解析 IL 方法体，也没有证明 ARM64 Mono 能正确执行它们 |
+| `Managed` 有 134 个 DLL，`Assembly-CSharp.dll` 为 3,652,608 字节。标准位置未见 `GameAssembly.dll` 和 `global-metadata.dat` | 文件组合符合 Mono 发行版。下文另列 IL 方法体检查结果 |
 | `InControlNative.dll`、`XInputInterface64.dll`、`steam_api64.dll` 均为 x86-64 | 区分启动时必需依赖、仅手柄需要的接口和商店服务。文件存在本身不证明某个功能可以关闭 |
 
 文件工具把托管 DLL 的外层容器标成 PE32 x86。判断是否能复用还要看 CLR 标志、方法体和原生调用依赖，不能只读容器架构。
@@ -19,7 +19,7 @@
 
 ## B · 潜水员戴夫
 
-按用户要求暂停设备测试后调整了样本，未在设备上查找或读取本作。以下按具体发行版本区分证据。
+下表是前期调研，实际文件以后文真机报告为准。
 
 | 版本 | 已有证据 | 影响 |
 | --- | --- | --- |
@@ -32,4 +32,15 @@
 - 设备报告型号 `MOR-M2`，类型 `2in1`，系统 `OpenHarmony-7.0.0.130`，API 26，`aarch64`，内存页 4096 字节。USB 调试可读不代表普通应用拥有同样的文件访问或执行权限。
 - 系统列出 WineHua 1.0.31 和 HMDeck 1.5.206。未启动它们，未确认游戏可用性。
 - 《Stacklands》已从首轮样本移出。此前只读记录为 Unity 2022.3.4f1，带 Mono，`Assembly-CSharp.dll` 仅 8,192 字节，另有 1,380,352 字节的 `GameScripts.dll`。保留这条记录提醒识别工具覆盖多个程序集。
-- [本地检查脚本草稿](../tools/managed_check.py)仅查看过命令帮助，未在游戏文件上执行。没有向设备传送或安装程序，没有运行游戏或修改存档。
+## 真机验收 S0
+
+2026-12-23。使用调试包 `com.yiyi.unitylauncher`，SHA-256 为 `f5e8ac748debc960ff8bddf5fb57595b8f03a2d5e51b2a866802a30fcca7dc9b`。通过系统文件夹选择器分别选中两份 Windows 发行目录。界面和应用保存的[两份报告](windows-reports.json)一致。报告已去掉实际路径，主程序集 IL 统计由[只读脚本](../tools/managed_check.py)补充，依据 SHA-256 与应用报告匹配。商店补丁号无法从已读字段确定，用构建 GUID 标识样本。
+
+| Windows x86-64 | Unity | 后端 | Managed DLL | 主程序集非空 IL 方法 | x64 插件 |
+| --- | --- | --- | --- | --- | --- |
+| 空洞骑士 | 6000.0.61f1 | Mono | 134 | 17,731 | 3 |
+| 潜水员戴夫 | 6000.0.83f1 | Mono | 289 | 138,449 | 7 |
+
+先后选择 A、B、A 后有 2 条记录。结束应用再打开仍有 2 条。用单独的临时目录仅复制 B 的 globalgamemanagers，界面报告缺少 DaveTheDiver.exe，已有记录保持 2 条。清理了测试副本。测试前后两份 globalgamemanagers 和两份 Assembly-CSharp.dll 的哈希逐一相同。
+
+复查时以调试应用身份导出 `data/storage/el2/base/haps/entry/files/games.json` 到本地忽略目录，再执行 `python3 tools/check-report.py .local/game-reports.json`。脚本对照这两次构建的固定证据，生产识别逻辑不依赖此文件。

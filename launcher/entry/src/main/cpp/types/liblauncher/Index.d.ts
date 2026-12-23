@@ -4,3 +4,4 @@ export interface NativeSystemInfo {
 }
 
 export const getSystemInfo: () => NativeSystemInfo;
+export const scanLibrary: (directory: string) => string;

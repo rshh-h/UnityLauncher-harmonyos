@@ -2,7 +2,18 @@
 
 在 DevEco Studio 里选择 **Open**，打开包含本文件的 `launcher` 目录。可在同一层看到 `AppScope`、`entry` 和 `hvigorfile.ts`。
 
-当前应用叫「Unity 游戏启动器」，包名为 `com.yiyi.unitylauncher`。按现有 PC 配置，目标和最低版本均为 HarmonyOS SDK 26.0.0，设备类型为 `2in1`，仅编译 `arm64-v8a`。本版未申请额外权限。
+当前应用叫「Unity 游戏启动器」，包名为 `com.yiyi.unitylauncher`。按现有 PC 配置，目标和最低版本均为 HarmonyOS SDK 26.0.0，设备类型为 `2in1`，仅编译 `arm64-v8a`。使用系统文件夹选择器和 FILE_ACCESS_PERSIST 记录已选目录的只读授权。
+
+## 构建识别库
+
+从仓库根目录执行以下命令。本机已配好工程内的 Rust 工具链，新环境需要安装 Rust 和目标 `aarch64-unknown-linux-ohos`。脚本默认使用 macOS DevEco Studio 的 SDK，可通过 `DEVECO_SDK_HOME` 指定包含 default 的 SDK 目录。
+
+```sh
+git submodule update --init upstream/portmaster-unity
+tools/build-core.sh --locked
+```
+
+首次检出时，若缺少工程级配置，按下文复制空签名模板。DevEco 同步并构建 entry。Rust 识别逻辑变化后先重建识别库。
 
 ## 第一次调试签名
 

@@ -1,0 +1,100 @@
+[
+  {
+    "arch": "x86_64",
+    "backend": "mono",
+    "build": "5c834a72cb3b4e0196b16044e3a42721",
+    "engineHash": "0e9a971c59c072a2ddd5bede0b64964f512bde9596c3583d23e4881bde35d7f8",
+    "exe": "hollow_knight.exe",
+    "id": "81bea1f56afe4609aedad8b1481dc3040b3422024485bf76d24fc88ba26dffdf",
+    "il2cpp": null,
+    "managed": 134,
+    "plan": "可尝试匹配 ARM64 Player 和 Mono。仍需核对原生插件、图形和脚本绑定。",
+    "platform": "Windows",
+    "plugins": [
+      {
+        "arch": "x86_64",
+        "file": "x86_64/InControlNative.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/XInputInterface64.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/steam_api64.dll"
+      }
+    ],
+    "title": "Hollow Knight",
+    "unity": "6000.0.61f1",
+    "version": "未知",
+    "assembly": {
+      "file": "Assembly-CSharp.dll",
+      "sha256": "e9048ef6a633970f735e01ec166d3959f610eaea7a88d827d48d67b1e5fb87bd",
+      "ilOnly": true,
+      "requires32bit": false,
+      "methodsWithIL": 17731,
+      "bytesIL": 1454893,
+      "nativeImports": [
+        "InControlNative",
+        "XInputInterface32",
+        "XInputInterface64"
+      ]
+    }
+  },
+  {
+    "arch": "x86_64",
+    "backend": "mono",
+    "build": "e26e9ca110a74a58b056bb5e0441be91",
+    "engineHash": "78c11bb8f23a74c111837271b9674dbbbf9b962e1061030c886dae51e77b7110",
+    "exe": "DaveTheDiver.exe",
+    "id": "b67825d84911c8ad7890aec6e8b370f9972dbafa9963ff2b6ed2db637cc3375f",
+    "il2cpp": null,
+    "managed": 289,
+    "plan": "可尝试匹配 ARM64 Player 和 Mono。仍需核对原生插件、图形和脚本绑定。",
+    "platform": "Windows",
+    "plugins": [
+      {
+        "arch": "x86_64",
+        "file": "x86_64/libOni.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/lib_burst_generated.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/lib_coacd.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/lib_dualsense_win.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/libonigwrap.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/steam_api64.dll"
+      },
+      {
+        "arch": "x86_64",
+        "file": "x86_64/xaudio2_9redist.dll"
+      }
+    ],
+    "title": "DAVE THE DIVER",
+    "unity": "6000.0.83f1",
+    "version": "未知",
+    "assembly": {
+      "file": "Assembly-CSharp.dll",
+      "sha256": "5c107235aee18067d0f2285f7a41d04e613aea5d75db8b87a553b5e4dff275a9",
+      "ilOnly": true,
+      "requires32bit": false,
+      "methodsWithIL": 138449,
+      "bytesIL": 6870676,
+      "nativeImports": [
+        "user32.dll"
+      ]
+    }
+  }
+]

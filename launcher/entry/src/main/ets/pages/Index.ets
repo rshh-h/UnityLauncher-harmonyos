@@ -1,10 +1,16 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import launcher from 'liblauncher.so';
+import { common } from '@kit.AbilityKit';
+import { Game, loadLibrary, importFolder } from './Library';
 
 @Entry
 @Component
 struct Index {
+  private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+  @State private games: Game[] = [];
+  @State private scanning: boolean = false;
+  @State private message: string = '';
   @State private connected: boolean = false;
   @State private machine: string = '—';
   @State private pageSize: string = '—';
@@ -12,6 +18,23 @@ struct Index {
 
   aboutToAppear(): void {
     this.checkNative();
+    this.games = loadLibrary(this.context.filesDir);
+  }
+
+  private async selectFolder(): Promise<void> {
+    this.scanning = true;
+    this.message = '';
+    try {
+      const result = await importFolder(this.context, this.games);
+      this.games = result.games;
+      this.message = result.errors.join('\n');
+      hilog.info(0, 'Launcher', 'Library count %{public}d', this.games.length);
+    } catch (e) {
+      this.message = '读取失败 · ' + (e as Error).message;
+      hilog.error(0, 'Launcher', 'Import failed %{public}s', JSON.stringify(e));
+    } finally {
+      this.scanning = false;
+    }
   }
 
   private checkNative(): void {
@@ -67,6 +90,36 @@ struct Index {
         }
         .width('100%')
 
+        Row({ space: 12 }) {
+          Text('游戏库  ' + this.games.length)
+            .fontSize(21).fontWeight(FontWeight.Bold).fontColor('#EDF5FF').layoutWeight(1)
+          Button(this.scanning ? '正在读取…' : '选择游戏目录')
+            .id('import-folder')
+            .enabled(!this.scanning)
+            .backgroundColor('#50E3C2').fontColor('#0C1521')
+            .onClick(() => this.selectFolder())
+        }.width('100%')
+        if (this.message.length > 0) {
+          Text(this.message).width('100%').fontColor('#FFAB8E').fontSize(15)
+        } else if (this.games.length === 0) {
+          Text('选择 Windows 版游戏文件夹，或包含多个游戏的上级目录。仅检查文件，不修改原件。')
+            .width('100%').lineHeight(24).fontColor('#A8BDD2')
+        }
+        ForEach(this.games, (game: Game) => {
+          Column({ space: 10 }) {
+            Text(game.title).fontWeight(FontWeight.Bold).fontSize(21).fontColor('#F3F8FF')
+            Text('Unity ' + game.unity + '  ·  ' + game.backend + '  ·  ' + game.platform + ' ' + game.arch)
+              .fontColor('#50E3C2').fontSize(16)
+            Text(game.exe + '  ·  ' + game.managed + ' 个程序集  ·  ' + game.plugins.length + ' 个原生插件')
+              .fontColor('#C1CFDD').fontSize(14)
+            Text('构建标识  ' + (game.build || game.id.substring(0, 16)))
+              .fontSize(13).fontColor('#A8BDD2')
+            Text(game.plan).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .width('100%').padding(22).borderRadius(18).backgroundColor('#132336')
+        }, (item: Game) => item.id)
+
         Column() {
           Row({ space: 10 }) {
             Circle()
@@ -109,14 +162,14 @@ struct Index {
         .borderRadius(22)
         .backgroundColor('#132336')
 
-        Text('当前版本仅检查 ArkUI 与 C++ 的连接，尚未接入 Unity。')
+        Text('当前版本支持识别游戏，尚未接入 Unity 播放器。')
           .fontSize(14)
           .lineHeight(22)
           .fontColor('#A8BDD2')
           .width('100%')
       }
       .width('100%')
-      .constraintSize({ maxWidth: 660 })
+      .constraintSize({ maxWidth: 800 })
       .padding({ left: 24, right: 24, top: 32, bottom: 32 })
     }
     .width('100%')

@@ -2,7 +2,7 @@
 
 玩家只有 PC 版 Unity 游戏成品。目标是用同一个启动器在鸿蒙 PC 上导入、切换、运行多款游戏，尽量让引擎和游戏逻辑直接在本机处理器上执行，改善实际游玩时的流畅度。
 
-**当前进度**　[鸿蒙 PC 工程](launcher/README.md)已使用本地调试签名，真机验证 ArkUI 调用 ARM64 原生库成功。已获授权在目标 PC 验证两款游戏。S0 仍缺两份应用内识别报告。尚未用启动器运行游戏或取得性能数据。
+**当前进度**　[鸿蒙 PC 工程](launcher/README.md)已使用本地调试签名，真机验证 ArkUI 调用 ARM64 原生库成功。已获授权在目标 PC 验证两款游戏。S0 已真机验证[两款 Windows 游戏的导入](docs/03-windows.md)。尚未用启动器运行游戏或取得性能数据。
 
 [路线图与验收](docs/01-roadmap.md) · [运行架构](docs/02-architecture.md) · [Windows 样本记录](docs/03-windows.md) · [协作约定](AGENTS.md)
 

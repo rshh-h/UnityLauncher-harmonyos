@@ -4,7 +4,7 @@
 
 ## 上游仓库与修改边界
 
-建议以 [wild1walker/portmaster-unity 的 b14c7eed](https://github.com/wild1walker/portmaster-unity/tree/b14c7eed20a1621f5633828dbd7b18299f7292c8) 作为第一次移植的源码基线。2026-12-23 已核对该提交与当时的 `main` 一致。此处记录选型，尚未引入源码或创建远程分支。
+建议以 [wild1walker/portmaster-unity 的 b14c7eed](https://github.com/wild1walker/portmaster-unity/tree/b14c7eed20a1621f5633828dbd7b18299f7292c8) 作为第一次移植的源码基线。2026-12-23 已核对该提交与当时的 `main` 一致。本地已用 Git 子模块锁定该提交，应用调用 check::route 获取版本、后端、入口与插件证据。未创建远程分支。
 
 | 位置 | 建议处理方式 | 首次验证 |
 | --- | --- | --- |
