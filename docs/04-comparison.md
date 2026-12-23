@@ -76,6 +76,28 @@ HMDeck 使用 Steam 库中的发行版和存档，原生播放器用启动器私
 4. 从启动器重新全屏启动 A，子进程 10195。第 1 槽德特茅斯 34M，回到长椅，生命和吉欧未变。再次右移、跳跃，保存回到标题，01:06:49 退出，UnityMain 12362 帧。第 2 槽国王山道 14M，文件前后均为 64538 字节、修改时间 12 月 23 日 22:32。
 5. 复核下载目录中 A 的 20 项和 B 的 107 项原始文件摘要，全部匹配。此前[水下游动](#跨运行环境切换)仍是另一轮的结果。此轮验证的是船上操作和正常退出，未验证捕获、返航或在允许保存的位置读档。
 
+## 戴夫鼠标输入定位
+
+2026-12-24，HMDeck 1.5.206。只检查了本轮 B 的两个 Unity 日志中的引擎与输入字段。两次都是 6000.0.83f1，都记录 `EnableMouseInPointer failed with the following error: Call not implemented.`，也都记录了输入系统结束。日志最后时间分别为 00:54:57 和 01:03:28。前者是从主菜单退出，后者是从船上返回标题后退出。
+
+用[独立 Windows 测试窗口](../tools/pointer.c)区分普通鼠标消息、原始鼠标数据和指针消息。它仅处理本窗口的事件，不写文件，Esc 或 180 秒超时退出。可在开发机用 MinGW-w64 构建。
+
+```sh
+x86_64-w64-mingw32-gcc -Os -s -Wall -Wextra -Werror -mwindows tools/pointer.c -o .local/pointer.exe -lgdi32
+```
+
+在同一客户端中启动测试程序，不加载游戏。HMDeck 的 game 测试入口会保存图形后端。先核对当前值，传回相同的模式。本轮保留 dxvk_1_10。程序放在下载共享区的一个子目录。该版若从盘符根目录直接启动，传给 start.exe 的工作目录为 `Z:`，实际报目录无效。使用子目录后，启动进程 50721，测试窗口进程 52501。先单击三次，再按下左键、拖动后松开。
+
+| 消息 | 单击三次后按下 / 抬起 | 再拖动一次后的累计按下 / 抬起 |
+| --- | --- | --- |
+| WM_LBUTTON | 3 / 3 | 4 / 4 |
+| WM_INPUT | 3 / 3 | 4 / 4 |
+| WM_POINTER | 0 / 0 | 0 / 0 |
+
+窗口报告原始输入注册成功，`EnableMouseInPointer(TRUE)` 失败，错误 120。按 [Windows 接口说明](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enablemouseinpointer)，该调用负责启用鼠标指针消息。测试结束后按 Esc，确认两进程都已退出，图形设置未变，临时文件已移除。
+
+普通点击能进入兼容环境的独立窗口。指针接口的错误已经复现，尚未证明该错误是 B 无法攻击的唯一原因。后续应复测指针按下和抬起、[GetPointerInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getpointerinfo) 返回的鼠标类型和按住拖动状态，再回 B 观察水下刀计数。未改动 HMDeck、游戏文件或按键绑定。
+
 ## 性能证据范围
 
 HMDeck 画面显示输出为 3120 × 1955。船上多次可见约 15 FPS，水下教学约 24–30 FPS。这些是屏幕上的瞬时值。12 月 24 日单独采集了[水下教学 120 秒的帧时间](05-performance.md#戴夫水下教学)，平均 29.98 FPS。WineHua 未能启动 B，原生路径未能进入同一场景。不能据此比较两个兼容环境或原生路径的性能。多窗口同时运行期间不做性能验收。
