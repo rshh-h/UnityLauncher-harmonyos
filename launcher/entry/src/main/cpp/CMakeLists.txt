@@ -13,3 +13,8 @@ if(NOT EXISTS "${CORE}")
 endif()
 target_link_options(launcher PRIVATE -Wl,--exclude-libs,libunity_harmony.a)
 target_link_libraries(launcher PRIVATE "${CORE}" libace_napi.z.so z)
+
+add_library(session SHARED mono_session.cpp)
+target_compile_features(session PRIVATE cxx_std_17)
+target_include_directories(session SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../../../../.local/mono-build")
+target_link_libraries(session PRIVATE libhilog_ndk.z.so)

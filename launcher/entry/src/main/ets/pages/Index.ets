@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import launcher from 'liblauncher.so';
 import { common } from '@kit.AbilityKit';
 import { Game, loadLibrary, importFolder } from './Library';
+import { checkRuntime } from './Runtime';
 
 @Entry
 @Component
@@ -10,6 +11,9 @@ struct Index {
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
   @State private games: Game[] = [];
   @State private scanning: boolean = false;
+  @State private testing: boolean = false;
+  @State private testedId: string = '';
+  @State private result: string = '';
   @State private message: string = '';
   @State private connected: boolean = false;
   @State private machine: string = '—';
@@ -34,6 +38,20 @@ struct Index {
       hilog.error(0, 'Launcher', 'Import failed %{public}s', JSON.stringify(e));
     } finally {
       this.scanning = false;
+    }
+  }
+
+  private async testGame(game: Game): Promise<void> {
+    this.testedId = game.id;
+    this.testing = true;
+    this.result = '正在独立进程中检查…';
+    try {
+      this.result = await checkRuntime(game, this.context.cacheDir);
+    } catch (error) {
+      this.result = '运行检查失败 · ' + (error as Error).message;
+      hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
+    } finally {
+      this.testing = false;
     }
   }
 
@@ -95,7 +113,7 @@ struct Index {
             .fontSize(21).fontWeight(FontWeight.Bold).fontColor('#EDF5FF').layoutWeight(1)
           Button(this.scanning ? '正在读取…' : '选择游戏目录')
             .id('import-folder')
-            .enabled(!this.scanning)
+            .enabled(!this.scanning && !this.testing)
             .backgroundColor('#50E3C2').fontColor('#0C1521')
             .onClick(() => this.selectFolder())
         }.width('100%')
@@ -115,6 +133,16 @@ struct Index {
             Text('构建标识  ' + (game.build || game.id.substring(0, 16)))
               .fontSize(13).fontColor('#A8BDD2')
             Text(game.plan).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
+            if (game.backend === 'mono') {
+              Button('检查 Mono 运行环境')
+                .enabled(!this.testing && !this.scanning)
+                .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                .onClick(() => this.testGame(game))
+              if (this.testedId === game.id) {
+                Text(this.result).fontSize(14).lineHeight(21)
+                  .fontColor(this.result.startsWith('通过') ? '#50E3C2' : '#FFCC9B')
+              }
+            }
           }
           .alignItems(HorizontalAlign.Start)
           .width('100%').padding(22).borderRadius(18).backgroundColor('#132336')

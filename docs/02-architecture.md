@@ -110,4 +110,4 @@ Windows 成品中的两个文件都可能以 `.dll` 结尾，内容却完全不�
 | [上游对《空洞骑士》的同场景测试](https://github.com/wild1walker/portmaster-unity/blob/main/docs/mono-arm64.md)中，ARM64 Mono 为 34.0 FPS，IL2CPP 为 34.4 FPS | 上游判断该场景受 GPU 限制。每次宣称优化前，先核对画质和 CPU、GPU 各自的耗时。该结果只适用于上游掌机 |
 | [PortMaster 对 macOS 版 IL2CPP 的研究](https://github.com/wild1walker/portmaster-unity/blob/main/docs/macho-route.md)找到了 ARM64 指令，但文档仍列出待解决的系统接口和调用约定 | 发行目标与鸿蒙不同。识别出 ARM64 后继续验证加载、函数调用和场景操作，单独记录每一步 |
 
-本项目尚无真机故障记录。复现后再补充具体环境、症状、已验证原因和防止复发的测试。
+[真机记录](03-windows.md)包含运行库移植、子进程退出故障和回归结果。

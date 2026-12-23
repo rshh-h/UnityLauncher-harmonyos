@@ -1,0 +1,15 @@
+--- a/mono/metadata/boehm-gc.c
++++ b/mono/metadata/boehm-gc.c
+@@ -509,0 +510,4 @@
++/* A GC_pthread_create wrapper owns both registration and cleanup. Only
++ * undo registrations that this thread successfully made itself. */
++static _Thread_local gboolean mono_owns_boehm_registration;
++
+@@ -518,0 +523 @@
++	mono_owns_boehm_registration = res == GC_SUCCESS;
+@@ -536 +541,4 @@
+-	GC_unregister_my_thread ();
++	if (mono_owns_boehm_registration) {
++		mono_owns_boehm_registration = FALSE;
++		GC_unregister_my_thread ();
++	}

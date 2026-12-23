@@ -11,9 +11,14 @@
 ```sh
 git submodule update --init upstream/portmaster-unity
 tools/build-core.sh --locked
+tools/build-mono.sh
 ```
 
-首次检出时，若缺少工程级配置，按下文复制空签名模板。DevEco 同步并构建 entry。Rust 识别逻辑变化后先重建识别库。
+首次检出时，若缺少工程级配置，按下文复制空签名模板。DevEco 同步并构建 entry。Rust 识别逻辑变化后先重建识别库。[Mono 构建脚本](../tools/build-mono.sh)需要 Git、rsync、autoconf、automake、libtool、make 和 DevEco SDK 的 LLVM。输出位于本机忽略目录。目标为 HarmonyOS ARM64，使用 Unity 的 [6000.0 Mono 源码](https://github.com/Unity-Technologies/mono/tree/e3f5e86f047452d5ae757c195490df0059418621)及其固定的 GC 和 corefx 依赖。切换 Mono 源码或补丁时用新的构建目录。
+
+## 检查游戏的 Mono 环境
+
+选择 Windows 成品目录，在游戏卡片上点「检查 Mono 运行环境」。应用重新核对构建身份，将托管 DLL 复制到按构建隔离的应用缓存，再启动独立原生子进程。子进程使用该游戏的 mscorlib 编译并执行一个整型绝对值函数，核对机器码大小和返回值，读取主程序集方法表，再调用 Mono 清理接口。此时不会运行游戏主循环。当前仅对 Unity 6000.0 系列的 Mono 样本提供该检查。
 
 ## 第一次调试签名
 

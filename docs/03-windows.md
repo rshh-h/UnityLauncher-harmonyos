@@ -44,3 +44,21 @@
 先后选择 A、B、A 后有 2 条记录。结束应用再打开仍有 2 条。用单独的临时目录仅复制 B 的 globalgamemanagers，界面报告缺少 DaveTheDiver.exe，已有记录保持 2 条。清理了测试副本。测试前后两份 globalgamemanagers 和两份 Assembly-CSharp.dll 的哈希逐一相同。
 
 复查时以调试应用身份导出 `data/storage/el2/base/haps/entry/files/games.json` 到本地忽略目录，再执行 `python3 tools/check-report.py .local/game-reports.json`。脚本对照这两次构建的固定证据，生产识别逻辑不依赖此文件。
+
+## 真机验证 Mono 子进程
+
+2026-12-23。调试签名 HAP 的 SHA-256 为 `69aa9d6a56889aee62de35f6ba55ef8b36342bb01f183cc3be2459f6fb25669b`。在同一个启动器进程 52948 内按 A、B、A 顺序点「检查 Mono 运行环境」，以下记录来自 `UnitySession` 的 END 日志。
+
+| 时间 | 样本 | 子进程 | ARM64 JIT 结果 | 主程序集方法总数 |
+| --- | --- | --- | --- | --- |
+| 18:23:44 | 空洞骑士 | 53280 | 64 字节，Abs(-37) = 37 | 18,239 |
+| 18:24:00 | 潜水员戴夫 | 53635 | 64 字节，Abs(-37) = 37 | 140,468 |
+| 18:24:15 | 空洞骑士 | 53770 | 64 字节，Abs(-37) = 37 | 18,239 |
+
+三个子进程都在 `mono_jit_cleanup` 返回后写入通过结果，最后只剩启动器主进程。方法总数包含没有 IL 方法体的声明。日志有 GC 无法读取 /proc/stat 的警告。未借此推断实际游戏帧率、长时间运行稳定性或 S1、S2 通过。
+
+修复记录如下。
+
+- 应用更新后先重新激活所选目录的只读授权，再检查游戏指纹。子进程只读应用私有缓存中的 DLL。
+- 鸿蒙没有导出 Linux 版收集器预期的 `__data_start`、`pthread_cancel` 和 `pthread_setcancelstate`。链接时以数据区地址定义边界，按 GC 提供的选项关闭线程取消依赖，并要求链接无未解析符号。
+- 第一次清理在 `GC_destroy_thread_local → return_freelists` 崩溃。临时诊断证实同一线程已经由 GC 包装器登记，Mono 再登记返回 GC_DUPLICATE，退出时两个调用者重复注销，同一地址先后出现 flags 0、1，第二次读到了清理标记 0x1000。按 [GC 注册契约](https://github.com/Unity-Technologies/bdwgc/blob/1113fefc4ba0e895767ac780d84e9e456fd624db/include/gc.h#L1494-L1506)修正[注销归属](../native/mono-gc-ownership.patch)，保留完整清理流程，移除临时插桩后通过上表复测。
