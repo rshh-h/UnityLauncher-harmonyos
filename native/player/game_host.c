@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #include "so_loader.h"
 #include "android_shims.h"
@@ -44,6 +45,46 @@ static atomic_int frames;
 static OH_NativeVSync *vsync;
 static atomic_bool tick_pending;
 
+// A swap can block in the compositor. Count wall time and the submitting
+// thread's CPU clock separately. Neither measures GPU time or screen FPS.
+static _Thread_local struct {
+    int64_t start, end, cpu, swap_ns, period_ns, cpu_ns;
+    int count;
+} timing;
+
+static int64_t ticks(clockid_t clock)
+{
+    struct timespec t;
+    if (clock_gettime(clock, &t)) return 0;
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+static void before_swap(void *unused)
+{
+    timing.start = ticks(CLOCK_MONOTONIC);
+}
+
+static void record_swap(int ok)
+{
+    int64_t end = ticks(CLOCK_MONOTONIC);
+    int64_t cpu = ticks(CLOCK_THREAD_CPUTIME_ID);
+    if (ok && timing.end && timing.start >= timing.end && end >= timing.start &&
+        timing.cpu && cpu >= timing.cpu) {
+        timing.period_ns += end - timing.end;
+        timing.swap_ns += end - timing.start;
+        timing.cpu_ns += cpu - timing.cpu;
+        if (++timing.count == 300) {
+            double ms = 1e-6 / timing.count;
+            fprintf(stderr, "[render] tid=%d frames=%d end_ms=%lld before_ms=%.3f swap_ms=%.3f cpu_ms=%.3f\n",
+                    gettid(), timing.count, (long long)(end / 1000000), (timing.period_ns - timing.swap_ns) * ms,
+                    timing.swap_ns * ms, timing.cpu_ns * ms);
+            timing.period_ns = timing.swap_ns = timing.cpu_ns = timing.count = 0;
+        }
+    }
+    timing.end = ok ? end : 0;
+    timing.cpu = cpu;
+}
+
 static void on_tick(long long timestamp, void *unused)
 {
     atomic_store(&tick_pending, 0);
@@ -51,6 +92,7 @@ static void on_tick(long long timestamp, void *unused)
 
 static void swapped(void *unused, int ok)
 {
+    record_swap(ok);
     if (!ok) { fprintf(stderr, "eglSwapBuffers failed\n"); return; }
     int n = atomic_fetch_add(&frames, 1) + 1;
     if (vsync && !atomic_exchange(&tick_pending, 1)) {
@@ -63,6 +105,10 @@ static void swapped(void *unused, int ok)
     }
     if (n == 1) {
         fprintf(stderr, "GPU %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+        const char *ext = (const char *)glGetString(GL_EXTENSIONS);
+        if (ext) fprintf(stderr, "GLES buffer_storage=%d framebuffer_fetch=%d timer_query=%d\n",
+                         !!strstr(ext, "GL_EXT_buffer_storage"), !!strstr(ext, "GL_EXT_shader_framebuffer_fetch"),
+                         !!strstr(ext, "GL_EXT_disjoint_timer_query"));
     }
     if (n == 1 || n == 10 || n % 300 == 0) fprintf(stderr, "eglSwapBuffers OK %d\n", n);
 }
@@ -172,6 +218,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     android_window_set_native(window);
     android_window_set_size(width, height);
     so_register_fake_lib("user32.dll", user_window);
+    egl_glue_set_swap_hook(before_swap, NULL);
     egl_glue_set_swap_done_hook(swapped, NULL);
     android_set_asset_apk(apk);
     // The imported player data uses desktop vSyncCount and targetFrameRate.
