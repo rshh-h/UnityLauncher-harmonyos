@@ -8,6 +8,6 @@ target_include_directories(converter PRIVATE ${HLSL} ${HLSL}/include ${HLSL}/src
     ${HLSL}/src/cbstring ${HLSL}/src/internal_includes ${ROOT}/upstream/portmaster-unity/tools/hlslcc)
 target_compile_options(converter PRIVATE -fvisibility=hidden -O2)
 target_compile_definitions(converter PRIVATE NDEBUG)
-target_link_options(converter PRIVATE -Wl,-u,scan_library -Wl,--version-script=${CVT}/exports.map)
+target_link_options(converter PRIVATE -Wl,-u,scan_library -Wl,-u,upload_color_blocks -Wl,--version-script=${CVT}/exports.map)
 set_property(TARGET converter APPEND PROPERTY LINK_DEPENDS "${CVT}/exports.map")
 target_link_libraries(converter PRIVATE "${CORE}" libhilog_ndk.z.so z)

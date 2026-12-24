@@ -154,6 +154,7 @@ static int32_t set_window_text(void *handle, const void *title)
     return 0;
 }
 
+extern const so_shim texture_shims[];
 extern const so_shim plugstub_discord_rpc[];
 
 static const so_shim user_window[] = {
@@ -275,6 +276,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         so_register_fake_lib("libsteam_api64.so", api);
         fprintf(stderr, "Steamworks: offline requested, no Steam session\n");
     }
+    so_add_shims(texture_shims);
     egl_glue_set_swap_hook(before_swap, NULL);
     egl_glue_set_swap_done_hook(swapped, NULL);
     android_set_asset_apk(apk);

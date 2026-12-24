@@ -1,5 +1,6 @@
 mod catalog;
 mod prepare;
+mod texture;
 use check::{asm, route};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
