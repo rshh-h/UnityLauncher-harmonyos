@@ -154,6 +154,8 @@ static int32_t set_window_text(void *handle, const void *title)
     return 0;
 }
 
+extern const so_shim plugstub_discord_rpc[];
+
 static const so_shim user_window[] = {
     {"FindWindow", (void *)find_window},
     {"FindWindowA", (void *)find_window},
@@ -255,6 +257,10 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     setenv("UA_UNITY_VERSION", version, 1);
     if (!dlopen(runtime, RTLD_NOW | RTLD_GLOBAL)) return dlerror();
     if (mono64_init(lib, "mono", version, 0) < 0) return "无法启动 Mono 桥";
+    // Discord RPC is optional on desktop. Without its client, no presence
+    // updates or callbacks are delivered.
+    so_register_fake_lib("discord-rpc", plugstub_discord_rpc);
+    so_register_fake_lib("libdiscord-rpc.so", plugstub_discord_rpc);
     android_window_set_native(window);
     android_window_set_size(width, height);
     so_register_fake_lib("user32.dll", user_window);
