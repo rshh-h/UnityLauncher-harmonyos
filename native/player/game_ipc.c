@@ -25,6 +25,8 @@ struct event {
 };
 static struct event *first, *last;
 
+void android_window_map_point(float *x, float *y);
+
 void game_input_poll(void)
 {
     pthread_mutex_lock(&mutex);
@@ -38,7 +40,9 @@ void game_input_poll(void)
             int ok = up_inject_key(2, UP_SOURCE_KEYBOARD, e->action, e->code, 0, e->x);
             if (!reported++) fprintf(stderr, "Unity keyboard connected: %d\n", ok);
         } else {
-            up_inject_mouse(3, e->action, e->code, e->x, e->y, 0, 0);
+            float x = e->x, y = e->y;
+            android_window_map_point(&x, &y);
+            up_inject_mouse(3, e->action, e->code, x, y, 0, 0);
         }
         free(e);
         e = next;

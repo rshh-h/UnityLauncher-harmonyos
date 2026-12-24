@@ -8,7 +8,7 @@ set(T "${CMAKE_CURRENT_BINARY_DIR}/portmaster")
 set(patch "${CMAKE_CURRENT_LIST_DIR}/portmaster-ohos.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
 foreach(f loader/so_loader.c loader/hybris_compat.c jni/fakejni.c jni/unityplayer.c
-          mono64/il2cpp_mono.c android/egl_glue.c android/opensles.c media/um_codec.c
+          mono64/il2cpp_mono.c android/egl_glue.c android/native_window.c android/opensles.c media/um_codec.c
           thirdparty/libhybris/hybris/common/hooks.c)
     configure_file("${R}/${f}" "${T}/${f}" COPYONLY)
 endforeach()
@@ -39,7 +39,7 @@ add_library(player SHARED
     ${R}/jni/up_fmod.c ${R}/jni/up_http.c ${R}/jni/up_legacy.c ${R}/jni/up_services.c
     ${R}/jni/up_tls.c ${R}/jni/up_unity6.c
     ${R}/android/shim_tables.c ${T}/android/opensles.c
-    ${R}/android/log_shim.c ${R}/android/native_window.c
+    ${R}/android/log_shim.c ${T}/android/native_window.c
     ${R}/android/asset_manager.c ${R}/android/looper_input_sensor.c ${R}/android/choreographer.c
     ${R}/android/ndk_newer.c ${R}/android/media_ndk.c ${T}/android/egl_glue.c
     ${R}/media/um_vpx.c ${R}/media/um_audio.c ${R}/media/um_format.c ${T}/media/um_codec.c
