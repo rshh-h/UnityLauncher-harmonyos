@@ -7,7 +7,7 @@ import {
 
 // The recorded reports predate hasAddressables. Supply the two observed directory layouts.
 const reports = JSON.parse(readFileSync(new URL('../docs/windows-reports.json', import.meta.url)));
-const a = { ...reports[0], hasAddressables: false };
+const a = { ...reports[0], hasAddressables: false, hasAssetBundles: false };
 const b = { ...reports[1], hasAddressables: true };
 const files = ['libunity.so', 'UnityEngine.CoreModule.dll', 'unity default resources', 'Bcl'];
 const players = readPlayers(path => {
@@ -39,6 +39,7 @@ test('不按游戏名决定兼容性，旧记录不沿用过时的计划或猜�
   const old = { ...reports[0], title: '第三款游戏', plan: '旧提示' };
   const preview = createRuntimePlan(old, players);
   assert.equal(preview.assetLayout, 'pending');
+  assert.equal(createRuntimePlan({ ...old, hasAddressables: false }, players).assetLayout, 'pending');
   assert.doesNotMatch(describePlan(preview), /旧提示/);
   assert.throws(() => createRuntimePlan(old, players, 'assets'), /布局/);
   assert.equal(createRuntimePlan({ ...old, hasAddressables: true }, players, 'native').assetLayout, 'desktop');
@@ -53,6 +54,48 @@ test('缺精确播放器时仍可单测 Mono 或明确选择外部环境，不�
   for (const mode of ['mono', 'steam', 'wine']) {
     assert.equal(createRuntimePlan(other, players, mode).executionMode, mode);
   }
+});
+
+test('旧版 Mono 无构建 GUID 时，可用扫描指纹启动外部环境，不能套用 Unity 6 播放器', () => {
+  const game = { ...a, unity: '2017.4.9f1', build: '', plugins: [{ file: 'steam_api64.dll', arch: 'x86_64' }] };
+  const plan = createRuntimePlan(game, players);
+  assert.deepEqual(plan.actions, ['steam', 'wine']);
+  assert.match(describePlan(plan), /2017\.4\.40f1/);
+  assert.throws(() => createRuntimePlan(game, players, 'native'), /不可用/);
+});
+
+test('只为指定旧版本组合迁移桌面资源，复用时同时核对源和播放器版本', () => {
+  const source = { ...a, unity: '2017.4.9f1', hasAssetBundles: true };
+  const target = { ...players[0], version: '2017.4.40f1' };
+  const list = [...players, target];
+  const plan = createRuntimePlan(source, list, 'native');
+  assert.equal(plan.player, target);
+  assert.equal(plan.assetLayout, 'desktop');
+  assert.match(describePlan(plan), /2017\.4\.40f1/);
+  assert.deepEqual(plan.actions, ['steam', 'wine', 'assets', 'player', 'native']);
+  const params = JSON.parse(conversionParams(plan, '/example', false));
+  assert.equal(params.unityVersion, source.unity);
+  assert.equal(params.playerVersion, target.version);
+  const data = { build_id: 'example', unity_version: source.unity, player_version: target.version,
+    abi: 'arm64-v8a', scripting: 'mono', streaming_assets: { mode: 'loose' } };
+  assert.equal(matchesPackage(plan, data), true);
+  for (const patch of [{ player_version: undefined }, { player_version: '2017.4.39f1' }, { unity_version: target.version }]) {
+    assert.equal(matchesPackage(plan, { ...data, ...patch }), false);
+  }
+  assert.throws(() => createRuntimePlan({ ...source, unity: '2017.4.8f1' }, list, 'native'), /不可用/);
+});
+
+test('仅显式选择旧版 CSteamworks 的离线入口，常规原生启动保持独立', () => {
+  const source = { ...a, plugins: [{ file: 'x86_64\\CSteamworks.dll', arch: 'x86_64' }] };
+  assert.equal(createRuntimePlan(source, players).executionMode, undefined);
+  for (const mode of ['native', 'offline', 'native']) {
+    assert.equal(createRuntimePlan(source, players, mode).executionMode, mode);
+  }
+  assert.throws(() => createRuntimePlan(a, players, 'offline'), /CSteamworks/);
+  assert.throws(() => createRuntimePlan(source, [], 'offline'), /播放器/);
+  assert.throws(() => createRuntimePlan({ ...source, plugins: [{ file: 'NotCSteamworks.dll' }] },
+    players, 'offline'), /CSteamworks/);
+  assert.throws(() => createRuntimePlan({ ...source, hasAssetBundles: undefined }, players, 'offline'), /布局/);
 });
 
 test('缺组件时仅禁用依赖它的操作', () => {
@@ -104,7 +147,8 @@ test('打包参数和缓存校验使用同一版本、布局和图形配置', ()
     assert.equal(matchesPackage(plan, manifest), true);
     for (const reuse of [true, false]) {
       assert.deepEqual(JSON.parse(conversionParams(plan, root, reuse)), {
-        root, reuse, unityVersion: game.unity, graphicsApi: 'GLES3', streamingAssets: desktop ? 'loose' : 'obb'
+        root, reuse, unityVersion: game.unity, playerVersion: game.unity, graphicsApi: 'GLES3',
+        streamingAssets: desktop ? 'loose' : 'obb'
       });
     }
     for (const change of [{ build_id: '' }, { unity_version: '6000.0.0f1' }, { abi: 'x86_64' },

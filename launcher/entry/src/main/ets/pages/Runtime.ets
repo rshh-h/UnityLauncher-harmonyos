@@ -17,19 +17,23 @@ async function launchParams(plan: RuntimePlan, context: common.UIAbilityContext)
   const pack = readPackage(root);
   // Conversion may take minutes. Do not mix newly changed source files with this plan.
   const current = await verifySource(game);
-  if (current.hasAddressables !== game.hasAddressables || !matchesPackage(plan, pack)) {
+  if (current.hasAddressables !== game.hasAddressables || current.hasAssetBundles !== game.hasAssetBundles ||
+    !matchesPackage(plan, pack)) {
     throw new Error('资源包或发行目录与运行计划不符，请重新准备。');
   }
   if (plan.assetLayout === 'desktop') await stageDesktopData(root, game);
   const dir = await prepareEngine(context, plan);
   const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
   fs.closeSync(log);
-  return [dir, root, game.unity, pack.build_id, plan.assetLayout].join('\n');
+  return [dir, root, plan.player!.version, pack.build_id, plan.assetLayout, plan.executionMode].join('\n');
 }
 
 export function sessionResult(params: string): string {
   const path = params.split('\n')[0] + '/game.log';
   const lines = fs.readTextSync(path).trim().split('\n');
+  if (lines.some((s: string) => /DllNotFoundException: (lib)?CSteamworks\b/i.test(s))) {
+    return '原生启动中止 · 游戏调用了旧版 Steam 接口 CSteamworks，鸿蒙 ARM64 进程无法加载 Windows 版插件。';
+  }
   if (lines.some((s: string) => /DllNotFoundException: (lib)?steam_api(64)?\b/i.test(s))) {
     return '原生启动中止 · 此次运行需要 Windows 版 Steam 接口。可点「Steam 启动」，' +
       '通过 HMDeck 运行已安装的版本。两个环境的存档分开保存。';
@@ -41,7 +45,8 @@ export function sessionResult(params: string): string {
 export async function runPlan(plan: RuntimePlan, context: common.UIAbilityContext,
   progress: (line: string) => void): Promise<RunResult> {
   const game = plan.game;
-  const mode = plan.executionMode === 'native' ? 'assets' : plan.executionMode;
+  const launch = plan.executionMode === 'native' || plan.executionMode === 'offline';
+  const mode = launch ? 'assets' : plan.executionMode;
   if (!mode) throw new Error('未选择运行方式。');
   if (mode === 'steam') return { message: await runSteam(context, game) };
   if (mode === 'wine') return { message: await runComparison(context, game) };
@@ -69,7 +74,7 @@ export async function runPlan(plan: RuntimePlan, context: common.UIAbilityContex
     if (last.startsWith('END ')) {
       const reply = last.substring(4);
       const message = mode === 'assets' ? conversionResult(reply) : reply;
-      if (plan.executionMode === 'native') return { message, session: await launchParams(plan, context) };
+      if (launch) return { message, session: await launchParams(plan, context) };
       return { message };
     }
     if (!running) {

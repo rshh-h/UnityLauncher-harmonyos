@@ -300,6 +300,76 @@
 -    if (pthread_timedjoin_np(g_main_thread, NULL, &ts) != 0) up_log("UnityMain did not exit within 4 s");
 +    int error = pthread_join(g_main_thread, NULL);
 +    if (error != 0) up_log("UnityMain join failed (%d)", error);
+--- a/mono64/il2cpp_mono.c
++++ b/mono64/il2cpp_mono.c
+@@ -1717,0 +1718 @@
++#include "legacy_handles.h"
+@@ -1722 +1723 @@
+-    return m_mono_gchandle_new(o, pinned);
++    return legacy_handle_add(m_mono_gchandle_new_v2(o, pinned));
+@@ -1728 +1729 @@
+-    return m_mono_gchandle_new_weakref(o, track);
++    return legacy_handle_add(m_mono_gchandle_new_weakref_v2(o, track));
+@@ -1733 +1734,2 @@
+-    return m_mono_gchandle_get_target((uint32_t)h);
++    void *handle = legacy_handle_lookup((uint32_t)h, 0);
++    return handle ? m_mono_gchandle_get_target_v2(handle) : NULL;
+@@ -1738 +1740 @@
+-    else m_mono_gchandle_free((uint32_t)h);
++    else m_mono_gchandle_free_v2(legacy_handle_lookup((uint32_t)h, 1));
+@@ -1745,0 +1748,19 @@
++// Unity 2017 brackets one synchronous scan with engine callbacks. Modern
++// Mono allocates blocks even while the GC has suspended other threads.
++#include <sys/mman.h>
++static __thread void (*legacy_resume)(void);
++static void *legacy_block(void *ptr, int size, void *unused)
++{
++    // Mono only requests fresh blocks and releases them with size zero.
++    if (ptr) {
++        size_t *base = (size_t *)ptr - 1;
++        munmap(base, *base);
++        return NULL;
++    }
++    size_t len = sizeof(size_t) + (size_t)size;
++    size_t *base = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++    if (base == MAP_FAILED) abort();
++    *base = len;
++    return base + 1;
++}
++
+@@ -1749,3 +1770,13 @@
+-    return m_mono_unity_liveness_calculation_begin(filter, (uint32_t)max, cb, ud, started, stopped);
+-}
+-API void il2cpp_unity_liveness_calculation_end(void *s) { m_mono_unity_liveness_calculation_end(s); }
++    void *state = m_mono_unity_liveness_allocate_struct(filter, (uint32_t)max, cb, ud, legacy_block);
++    legacy_resume = (void (*)(void))started;
++    if (stopped) ((void (*)(void))stopped)();
++    m_mono_unity_stop_gc_world();
++    return state;
++}
++API void il2cpp_unity_liveness_calculation_end(void *s)
++{
++    m_mono_unity_liveness_finalize(s);
++    m_mono_unity_start_gc_world();
++    if (legacy_resume) legacy_resume();
++    m_mono_unity_liveness_free_struct(s);
++}
+--- a/android/egl_glue.c
++++ b/android/egl_glue.c
+@@ -299 +299 @@
+-        int n = 0;
++        int n = 0, window = 0, alpha = 0;
+@@ -301,0 +302,2 @@
++            if (a[0] == EGL_SURFACE_TYPE) window = a[1] & 0x0004; // EGL_WINDOW_BIT
++            if (a[0] == 0x3021) alpha = 1; // EGL_ALPHA_SIZE
+@@ -305,0 +308,7 @@
++        // Unity 2017 prefers RGBX. The OHOS RGBA window rejects it with EGL_BAD_MATCH.
++        const char *version = getenv("UA_UNITY_VERSION");
++        if (window && !alpha && n < 126 && version && !strncmp(version, "2017.", 5)) {
++            filtered[n++] = 0x3021;
++            filtered[n++] = 8;
++        }
++
 --- a/android/opensles.c
 +++ b/android/opensles.c
 @@ -35 +35 @@

@@ -39,13 +39,14 @@
 
 ## 统一运行计划 RuntimePlan
 
-[扫描器](../native/src/lib.rs)报告发行文件的事实，包括完整 Unity 版本、脚本后端、平台、架构、插件和 Addressables 配置是否存在。构建 ID 的算法不变。[运行计划](../launcher/entry/src/main/ets/pages/RuntimePlan.ts)只使用这些事实和当前 HAP 的播放器目录。导入或打开游戏库时生成预览，点击操作后只读复查原件，用同一套规则生成本次计划。旧游戏库里的文字提示不会决定启动方式。
+[扫描器](../native/src/lib.rs)报告发行文件的事实，包括完整 Unity 版本、脚本后端、平台、架构、插件、Addressables 配置和 StreamingAssets/AssetBundles 目录是否存在。构建 ID 的算法不变。[运行计划](../launcher/entry/src/main/ets/pages/RuntimePlan.ts)只使用这些事实和当前 HAP 的播放器目录。导入或打开游戏库时生成预览，点击操作后只读复查原件，用同一套规则生成本次计划。旧游戏库里的文字提示不会决定启动方式。
 
 | 阶段 | 运行计划如何生效 |
 | --- | --- |
 | 选择操作 | `actions` 控制游戏卡片按钮。执行前再次检查玩家选择的 `executionMode`。Steam 插件只表明可以尝试由 HMDeck 启动，无法证明游戏启动必须调用 Steam。WineHua 入口限定 Windows x64。两者都需要玩家主动选择 |
 | 原生运行 | Unity 6000.0 正式版 Mono 按完整版本匹配 `players/<版本>`。分别检查引擎、核心模块、默认资源和 Unix 标准库。缺失项显示在游戏卡片上，仍保留具备条件的单项检查 |
-| 转换与复用 | `assetLayout` 决定归档（`archives → obb`）或桌面目录（`desktop → loose`）。旧记录缺少布局信息时先标为待核对。按版本、脚本后端、架构和布局核对缓存清单，匹配后仍由 Rust 校验就绪记录、包大小和核心库 |
+| 原生离线启动 | 仅对具备原生运行条件且带 CSteamworks.dll 的发行版提供单独入口。该次子进程向游戏报告 Steam 不可用，游戏自行决定是否继续。普通启动不注册离线接口 |
+| 转换与复用 | `assetLayout` 决定归档（`archives → obb`）或桌面目录（`desktop → loose`）。旧记录缺少布局信息时先标为待核对。按源版本、目标播放器版本、脚本后端、架构和布局核对缓存清单，匹配后仍由 Rust 校验就绪记录、包大小和核心库 |
 | 启动游戏 | [运行入口](../launcher/entry/src/main/ets/pages/Runtime.ets)将版本、GLES3、资源模式和复用决定传给[转换子进程](../native/src/prepare.rs)。仅当转换返回成功、原件复查通过且包清单匹配时，原生启动才把同一份计划的布局传给游戏进程 |
 
 开发机用 `node --test tools/test-runtime-plan.mjs` 检查决策。真机复测见[旧游戏库和跨游戏切换](03-windows.md#真机验证-统一运行计划)。
@@ -77,7 +78,7 @@
 | 通用兼容层 | [资源转换与标准库选择](../native/src/prepare.rs)、桌面资源路径、着色器转换、键鼠和音视频接口 | 按实际调用识别插件与平台服务，补充可独立测试的转换规则 |
 | 鸿蒙原生层 | [窗口、GLES、刷新率与渲染线程调度](../native/player/game_host.c)、[OHAudio](../native/player/oh_output.h) 和[系统解码](../native/player/media.c) | 按设备能力选择输出方式，按场景复测画质、帧时间和功耗 |
 
-当前[导入](../launcher/entry/src/main/ets/pages/Library.ets)和[运行检查](../launcher/entry/src/main/ets/pages/Runtime.ets)限定 Unity 6000.0 系列 Mono。真机已加载的播放器为 `6000.0.61f1` 和 `6000.0.83f1`。同系列其他版本仍要核对播放器和脚本接口。Unity 2022 和 IL2CPP 另行验证。
+[导入](../launcher/entry/src/main/ets/pages/Library.ets)可识别新版和旧版 Mono。Unity 6 的[运行检查](../launcher/entry/src/main/ets/pages/Runtime.ets)仍按完整版本匹配。另有一组[旧版跨补丁实验](03-windows.md#真机验证-茶杯头)，将 2017.4.9f1 的资源副本转换给 2017.4.40f1 播放器。运行时向桥接层传入实际播放器版本。其他组合不自动选邻近版本。
 
 ### 从空洞骑士提取的通用规则
 
@@ -158,7 +159,7 @@ Windows 成品中的两个文件都可能以 `.dll` 结尾，内容却完全不�
 
 ## 交付和回退
 
-本地调试 HAP 包含两个匹配版本的播放器及类库。游戏目录由玩家在安装后选择。播放器的公开分发方式待定。验证时固定安装包、运行环境和样本版本，保留上次能启动的组合。当前无已发布版本，也没有需要迁移的历史存档格式。
+本地调试 HAP 包含两个 Unity 6 播放器和一个 Unity 2017 播放器及其类库。游戏目录由玩家在安装后选择。播放器的公开分发方式待定。验证时固定安装包、运行环境和样本版本，保留上次能启动的组合。当前无已发布版本，也没有需要迁移的历史存档格式。
 
 ## 已有证据提醒
 

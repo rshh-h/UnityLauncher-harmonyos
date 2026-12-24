@@ -147,6 +147,8 @@ static const so_shim user_window[] = {
     {NULL, NULL}
 };
 
+extern const so_shim plugstub_csteamworks[];
+
 const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_request)
 {
     char *context;
@@ -155,10 +157,12 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *version = strtok_r(NULL, "\n", &context);
     char *bid = strtok_r(NULL, "\n", &context);
     char *layout = strtok_r(NULL, "\n", &context);
+    char *mode = strtok_r(NULL, "\n", &context);
     char *surface_w = strtok_r(NULL, "\n", &context);
     char *surface_h = strtok_r(NULL, "\n", &context);
     char *preferred_hz = strtok_r(NULL, "\n", &context);
     if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
+    if (!mode || (strcmp(mode, "native") && strcmp(mode, "offline"))) return "原生启动模式无效";
     int loose = !strcmp(layout, "desktop");
     if (!loose && strcmp(layout, "archives")) return "资源布局无效";
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
@@ -216,6 +220,14 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         snprintf(desktop, sizeof desktop, "%s/Package/Game_Data", root);
         if (access(desktop, R_OK)) return "缺少桌面游戏数据";
         setenv("OH_GAME_DATA", desktop, 1);
+        // Imported 2017 desktop scripts use Windows SpecialFolder paths.
+        if (!strncmp(version, "2017.", 5)) {
+            setenv("OH_LEGACY_WINDOWS", "1", 1);
+            setenv("HOME", data, 1);
+            setenv("XDG_CONFIG_HOME", files, 1);
+            setenv("XDG_DATA_HOME", files, 1);
+            setenv("MONO_IOMAP", "drive", 1);
+        }
     }
     // The bridge looks for System.Native and MonoPosixHelper beside this file.
     char runtime[PATH_MAX];
@@ -227,6 +239,12 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     android_window_set_native(window);
     android_window_set_size(width, height);
     so_register_fake_lib("user32.dll", user_window);
+    if (!strcmp(mode, "offline")) {
+        // Explicit per-session choice. Init fails and client accessors return NULL.
+        so_register_fake_lib("CSteamworks", plugstub_csteamworks);
+        so_register_fake_lib("libCSteamworks.so", plugstub_csteamworks);
+        fprintf(stderr, "CSteamworks: offline requested, no Steam session\n");
+    }
     egl_glue_set_swap_hook(before_swap, NULL);
     egl_glue_set_swap_done_hook(swapped, NULL);
     android_set_asset_apk(apk);

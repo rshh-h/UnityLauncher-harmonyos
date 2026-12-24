@@ -335,3 +335,40 @@ B 在 22:59–23:08 从下载目录重新生成资源，转换 528 / 560 个着�
 | A | 31546 | 6000.0.61f1 · `d42a6805f3463080` | archives | 重新提交至少 600 帧，手动退出并确认返回游戏库 |
 
 覆盖安装前后，游戏库、两份就绪标识、资源包清单和主程序集 SHA-256 一致。A 第 1 槽存档在首次启动游戏前和最后一次退出后 SHA-256 一致。本轮验证已有缓存复用和进程切换，未清空缓存重做首次转换，未进入存档，未实际启动外部客户端。帧计数仅证明提交画面，不用于比较性能。
+
+## 真机验证 茶杯头
+
+2026-12-24，MOR-M2，OpenHarmony 7.0.0.130，API 26，ARM64。经系统目录选择器导入 `Download/game/Cuphead`。Windows x64 版为 Unity 2017.4.9f1，61 个托管程序集，无构建 GUID。启动器以扫描指纹区分构建。与现有 Steam 安装的 800 个文件逐个核对 SHA-256，内容相同。原始清单以包含相对路径的校验行排序后计算 SHA-256，结果为 `645179cb25a176f8e982e6ee20f0f46904da1da134f60be9f02e080d93c7a85b`。
+
+### 导入与转换
+
+- 旧版 Mono 在 `Cuphead_Data/Mono/EmbedRuntime/mono.dll`。扫描器检查新旧布局和主程序架构，拒绝混在一起的运行库。非空 GUID 仍优先用于展示。
+- [Unity 2017.4.16f1 的发行说明](https://unity.com/releases/editor/whats-new/2017.4.16f1)列出 Android ARM64 初步支持。经确认，仅对 2017.4.9f1 启用 [2017.4.40f1](https://unity.com/releases/editor/whats-new/2017.4.40f1) 的同分支转换。本地 Android 支持包 SHA-256 为 `ea232357648b56e0ad139538d878afee93415ddea2af5d3a938fa1fcb90ff63b`，ARM64 libunity.so 为 `79eddea99a16ceeac6d590df318baba769a1d00aaa10f7858d45e82bd28096db`。上游另有 [GOG macOS 版的记录](../upstream/portmaster-unity/docs/mono-arm64.md#a-net-35-game-on-the-4x-class-libraries-cuphead)，使用 Mono 5.0.1。本次沿用启动器的鸿蒙 ARM64 Mono 和 4.x 标准库。播放器报告 IL2CPP，实际托管逻辑通过桥接库交给 Mono JIT。
+- 首次打包指出 MonoManager 登记的 GalaxyCSharp.dll 不存在。两份发行目录均如此。仅在发现 CSteamworks、确认 GalaxyCSharp 缺失、且所有托管 DLL 的直接引用表都可读且没有该依赖时，才允许打包工具移除这条失效登记。此检查不覆盖反射加载。未改写游戏程序集。
+- 转换 151 个着色器中的 148 个，运行时仍有缺少平台着色器的日志。生成 Game.apk 547,134,879 字节，421 个 StreamingAssets 文件约 4985.5 MiB，按桌面布局单独存放。主程序集原件、打包结果及桌面副本的 SHA-256 均为 `d0eafb33fedb0eedcd5eda6d2423cc7b9fcb2e60c40e92814a0ff785e2d9cbed`。数据包同时记录源版本与播放器版本，复用前分别检查。
+
+### 运行时定位
+
+1. Unity 2017 选择 RGBX8888，窗口格式是 RGBA8888。EGL 报 BAD_MATCH，去掉窗口属性仍失败。未绑定图形上下文时 glGetString 返回 0x1f00，随后 strlen 崩溃。限制旧播放器的窗口配置选择，在未要求 alpha 位数时要求 8 位，成功绑定 Maleoon 935 的 GLES 3.2。
+2. 第 4 帧在 mono_gchandle_free_internal 崩溃。当前 Mono 的旧接口会截断 64 位 Boehm 句柄。改用完整的 v2 句柄，在子进程内给旧引擎分配可回收的 32 位编号。Unity 6 继续直接使用指针。开发机 4 线程测试各分配、查找、释放 1024 个句柄，覆盖高位不同、扩容与复用。
+3. 签名调试包 `9b7a7470386080c2f6bfffa8543b1a9aa4accac4ebe57ba30f1a4c84787a4d52`，进程 28636，窗口 2090 × 1210。Mono 加载 62 个程序集，登记 6027 个内部调用。普通启动出现胶片背景。在 SteamManager.Awake 调用 SteamAPI_RestartAppIfNecessary 时抛出 DllNotFoundException，无法加载 Windows x64 CSteamworks，UnityMain 在 74 帧后结束。
+4. 仅在手动选择原生离线入口时使用[上游 CSteamworks 插件](../upstream/portmaster-unity/runtime/host/plugstubs.c)。确认 SteamAPI_Init 返回失败，游戏自行进入 StartScreen。进程 37677 在旧版对象扫描入口调用空指针。根据 [2017.4 Mono](https://github.com/Unity-Technologies/mono/blob/unity-2017.4-mbe/mono/metadata/unity-liveness.c) 的回调顺序，用当前 Mono 的分步接口完成暂停、扫描、恢复与清理。
+5. 进程 39322 已显示标题。选档时 OnlineInterfaceSteam.SaveCloudData 调用 Directory.CreateDirectory，收到空路径。只读检查确认该 Windows 发行版按 Application.platform 选择存档位置，不识别 Android。对 2017 桌面布局向托管层报告源平台 WindowsPlayer，将 Mono 的应用数据目录放到当前构建的 User/files，处理 Windows 路径分隔符。
+
+### 原生离线实测
+
+签名调试包 `c00a2e59141156f4bcdf178ce2757d8d2fdedfc7e6343f211e0e1d1fd7b7a2ff`，进程 41359，窗口 2090 × 1210。15:28–15:33 用系统键盘事件验证。
+
+- 原生离线进入标题，按 Z 打开菜单和选档页。初始三槽均为 NEW。下两次选第 3 槽，确认角色后显示故事书。Esc 跳过，进入开场小屋。Z 推进对话，向左移动出现 TUTORIAL 提示。
+- 进入教学关，分别观察到 Z 跳跃离地和 X 发射蓝色子弹。Esc 打开暂停页，选 EXIT TO MAP，回到大地图小屋外。第 3 槽文件更新，前两个槽与初次创建后摘要相同。目录为 `User/files/Cuphead`。本次未连接 Steam 云存档。
+- 该进程累计提交至少 30,900 帧。期间有 4 次 OptionsGUI.SetupButtons 的分辨率选项越界，进入可操作场景不代表所有设置正常。Rewired 原生设备通知接口不可用，游戏自行切换到 Unity 输入。没有验证手柄、全部关卡、声音内容或对照性能。
+
+### 覆盖安装和读档复测
+
+最终调试签名 HAP 的 SHA-256 为 `55c07fc65a0ce4bd39afbba3f35d57397155e09f6d28ebc9ca73eb010ff8c00f`。15:34–15:37，仍使用同一份本地转换结果。
+
+- 普通「原生启动」进程 44518 缺少 CSteamworks，75 帧后结束，卡片显示具体原因。没有自动切换到离线或外部客户端。
+- 「原生离线启动」进程 44904 明确记录未建立 Steam 会话。前两槽为 NEW，第 3 槽为 CUPHEAD C，0%，Inkwell Isle One。读档后出现在大地图小屋外。与覆盖安装前相比，第 3 槽摘要相同。
+- 真机确认旧播放器提供空的 Screen.resolutions。仅在旧版 Windows 桌面模式且列表为空时，按当前渲染窗口创建一个分辨率项。进入 OPTIONS → VISUAL 显示 2090 × 1210，返回地图。累计提交至少 18,600 帧，此轮没有再出现 OptionsGUI 越界。画面菜单中的 FULLSCREEN 是播放器内部状态，鸿蒙宿主仍为窗口模式。
+- 最后再次核对下载目录下全部 800 个文件，摘要清单与导入前逐字节一致。复测前后 games.json 与三份 ready-2.json 的 SHA-256 保持一致。已清理设备临时校验和诊断文件。游戏内的本地测试存档和启动器的派生数据保留。
+- 开发机 Node 运行计划与 Steam 清单共 15 项通过，句柄测试通过地址及未定义行为检查。Rust 扫描测试在鸿蒙目标编译通过。真机禁止直接运行未签名测试程序，因此另在开发机临时依赖副本中排除无关的 Linux CPU 亲和性调用后执行扫描测试并通过。正式 HAP 使用原工程的鸿蒙构建。此轮没有在新包上重跑另外两款游戏。

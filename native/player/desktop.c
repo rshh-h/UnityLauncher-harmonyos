@@ -1,3 +1,4 @@
+#include <limits.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -61,6 +62,53 @@ static struct display_info main_display(void)
     return primary;
 }
 
+typedef struct _MonoArray MonoArray;
+typedef struct _MonoClass MonoClass;
+extern uint32_t il2cpp_array_length(MonoArray *);
+extern uint32_t il2cpp_array_object_header_size(void);
+extern MonoClass *il2cpp_object_get_class(void *);
+extern int il2cpp_array_element_size(MonoClass *);
+extern MonoArray *il2cpp_array_new_specific(MonoClass *, uintptr_t);
+
+// Unity 2017 Resolution has three Int32 fields. A desktop options menu needs
+// at least one mode. The launcher can only render at this surface's size.
+struct legacy_resolution { int32_t width, height, hz; };
+static MonoArray *(*player_resolutions)(void);
+
+static MonoArray *window_resolutions(void)
+{
+    MonoArray *modes = player_resolutions();
+    if (!modes || il2cpp_array_length(modes)) return modes;
+    MonoClass *array = il2cpp_object_get_class(modes);
+    struct legacy_resolution mode = {0};
+    if (il2cpp_array_element_size(array) != sizeof(mode) ||
+        sscanf(getenv("ANDROID_WINDOW_SIZE"), "%dx%d", &mode.width, &mode.height) != 2)
+        return modes;
+    uint32_t hz = 0;
+    OH_NativeDisplayManager_GetDefaultDisplayRefreshRate(&hz);
+    mode.hz = (int32_t)hz;
+    modes = il2cpp_array_new_specific(array, 1);
+    memcpy((char *)modes + il2cpp_array_object_header_size(), &mode, sizeof(mode));
+    fprintf(stderr, "Desktop resolution list empty, using surface %dx%d %d Hz\n", mode.width, mode.height, mode.hz);
+    return modes;
+}
+
+// The imported desktop assembly selects its save directory by RuntimePlatform.
+static int32_t windows_player(void) { return 2; } // RuntimePlatform.WindowsPlayer
+
+// Unity 2017 returns a managed string directly.
+static MonoString *legacy_data(void)
+{
+    return il2cpp_string_new(getenv("OH_GAME_DATA"));
+}
+
+static MonoString *legacy_streaming(void)
+{
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%s/StreamingAssets", getenv("OH_GAME_DATA"));
+    return il2cpp_string_new(dir);
+}
+
 // Unity 6000.0 OutStringMarshaller copies a UTF-16 ManagedSpanWrapper and
 // releases its pointer through BindingsAllocator.Free. Allocate with its partner.
 struct span {
@@ -99,7 +147,19 @@ void il2cpp_add_internal_call(const char *name, fnptr fn)
         setenv("OH_UNITY_PRIMARY_DISPLAY", "1", 1);
     }
     if (getenv("OH_GAME_DATA")) {
-        if (!strcmp(name, "UnityEngine.Bindings.BindingsAllocator::Malloc")) {
+        if (!strcmp(name, "UnityEngine.Screen::get_resolutions") && getenv("OH_LEGACY_WINDOWS")) {
+            player_resolutions = (MonoArray *(*)(void))fn;
+            fn = (fnptr)window_resolutions;
+        } else if (!strcmp(name, "UnityEngine.Application::get_platform") && getenv("OH_LEGACY_WINDOWS")) {
+            fn = (fnptr)windows_player;
+            fprintf(stderr, "Desktop platform registered (WindowsPlayer)\n");
+        } else if (!strcmp(name, "UnityEngine.Application::get_dataPath")) {
+            fn = (fnptr)legacy_data;
+            fprintf(stderr, "Desktop dataPath registered (string)\n");
+        } else if (!strcmp(name, "UnityEngine.Application::get_streamingAssetsPath")) {
+            fn = (fnptr)legacy_streaming;
+            fprintf(stderr, "Desktop streamingAssetsPath registered (string)\n");
+        } else if (!strcmp(name, "UnityEngine.Bindings.BindingsAllocator::Malloc")) {
             bindings_alloc = (void *(*)(int32_t))fn;
         } else if (!strcmp(name, "UnityEngine.Application::get_dataPath_Injected")) {
             data_path = (path_fn)fn;

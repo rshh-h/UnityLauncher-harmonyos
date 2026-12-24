@@ -86,12 +86,12 @@ struct Index {
     this.testedId = game.id;
     this.testing = true;
     this.result = mode === 'steam' ? '正在核对 Steam 安装。首次使用请选择 HMDeck 的 steamapps 目录，仅需读取权限。' :
-      mode === 'wine' || mode === 'assets' || mode === 'native' ?
+      mode === 'wine' || mode === 'assets' || mode === 'native' || mode === 'offline' ?
         '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
       const current = await verifySource(game);
       const plan = createRuntimePlan(current, this.players, mode);
-      if (game.hasAddressables !== current.hasAddressables) {
+      if (game.hasAddressables !== current.hasAddressables || game.hasAssetBundles !== current.hasAssetBundles) {
         this.updateLibrary(this.plans.map((item: RuntimePlan) => item.game.id === game.id ? current : item.game));
       }
       const outcome = await runPlan(plan, this.context, (line: string) => { this.result = line; });
@@ -111,7 +111,7 @@ struct Index {
           this.preferredHz = modes.length ? modes[modes.length - 1] : screen.refreshRate;
         }
         this.fullscreen = fullscreen;
-        this.gameTitle = current.title;
+        this.gameTitle = current.title + (mode === 'offline' ? '（离线）' : '');
       }
     } catch (error) {
       const prefix = mode === 'steam' ? 'Steam 启动失败' : mode === 'wine' ? '对照启动失败' : '运行检查失败';
@@ -323,6 +323,12 @@ struct Index {
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
                   .onClick(() => this.testGame(plan.game, 'native', true))
               }
+              if (plan.actions.includes('offline')) {
+                Button('原生离线启动')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.testGame(plan.game, 'offline'))
+              }
               if (plan.actions.includes('steam')) {
                 Button('Steam 启动')
                   .id('launch-steam-' + plan.game.id)
@@ -366,6 +372,10 @@ struct Index {
                   .onClick(() => this.testGame(plan.game, 'wine'))
               }
             }
+            if (plan.actions.includes('offline')) {
+              Text('原生离线启动会告知游戏 Steam 不可用。仅使用本地存档，无云同步和成就。')
+                .fontSize(13).fontColor('#A8BDD2')
+            }
             Text('全屏启动时，原生渲染宽高各减半。转换和 WineHua 副本需要额外存储空间。')
               .fontSize(13).fontColor('#A8BDD2')
             if (this.testedId === plan.game.id) {
@@ -376,7 +386,7 @@ struct Index {
           .alignItems(HorizontalAlign.Start)
           .width('100%').padding(22).borderRadius(18).backgroundColor('#132336')
         }, (item: RuntimePlan) => JSON.stringify([item.game.id, item.game.data, item.game.exe, item.game.sourceUri,
-          item.game.hasAddressables]))
+          item.game.hasAddressables, item.game.hasAssetBundles]))
 
         Column() {
           Row({ space: 10 }) {

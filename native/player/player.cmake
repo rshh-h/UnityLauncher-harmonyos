@@ -8,7 +8,8 @@ set(T "${CMAKE_CURRENT_BINARY_DIR}/portmaster")
 set(patch "${CMAKE_CURRENT_LIST_DIR}/portmaster-ohos.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
 foreach(f loader/so_loader.c loader/hybris_compat.c jni/fakejni.c jni/unityplayer.c
-          android/opensles.c media/um_codec.c thirdparty/libhybris/hybris/common/hooks.c)
+          mono64/il2cpp_mono.c android/egl_glue.c android/opensles.c media/um_codec.c
+          thirdparty/libhybris/hybris/common/hooks.c)
     configure_file("${R}/${f}" "${T}/${f}" COPYONLY)
 endforeach()
 execute_process(COMMAND patch -s -p1 -i "${patch}" WORKING_DIRECTORY "${T}"
@@ -17,9 +18,16 @@ if(patch_error)
     message(FATAL_ERROR "PortMaster OHOS patch did not apply. Check both pinned submodules.")
 endif()
 
+set_source_files_properties("${T}/mono64/il2cpp_mono.c" PROPERTIES
+    COMPILE_DEFINITIONS il2cpp_add_internal_call=ua_add_internal_call)
+add_library(il2cpp SHARED "${T}/mono64/il2cpp_mono.c" "${CMAKE_CURRENT_LIST_DIR}/desktop.c")
+target_include_directories(il2cpp PRIVATE "${R}/mono64" "${CMAKE_CURRENT_LIST_DIR}")
+set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
+target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)
+
 add_library(player SHARED
     ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c
-    ${R}/host/mono64.c ${R}/host/framerate.c
+    ${R}/host/mono64.c ${R}/host/framerate.c ${R}/host/plugstubs.c
     ${CMAKE_CURRENT_LIST_DIR}/player_session.c
     ${CMAKE_CURRENT_LIST_DIR}/guest_tls.c
     ${CMAKE_CURRENT_LIST_DIR}/guest_tls.S
@@ -32,7 +40,7 @@ add_library(player SHARED
     ${R}/android/shim_tables.c ${T}/android/opensles.c
     ${R}/android/log_shim.c ${R}/android/native_window.c
     ${R}/android/asset_manager.c ${R}/android/looper_input_sensor.c ${R}/android/choreographer.c
-    ${R}/android/ndk_newer.c ${R}/android/media_ndk.c ${R}/android/egl_glue.c
+    ${R}/android/ndk_newer.c ${R}/android/media_ndk.c ${T}/android/egl_glue.c
     ${R}/media/um_vpx.c ${R}/media/um_audio.c ${R}/media/um_format.c ${T}/media/um_codec.c
     ${R}/media/um_extractor.c ${R}/media/um_webm.c ${R}/media/um_mp4.c ${R}/media/um_stubs.c
     ${R}/media/um_surface.c ${CMAKE_CURRENT_LIST_DIR}/media.c

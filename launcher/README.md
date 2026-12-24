@@ -25,7 +25,7 @@ tools/build-mono.sh
 
 ## 检查 Unity 接口
 
-本机调试使用对应 Unity 版本的 Android Build Support。Windows Mono 构建还需同版本的 Unix 类库。[类库工具](../tools/player-bcl/src/main.rs)按版本查询 Unity 官方安装源，分段读取安装器中的 unityjit-linux 目录。可在版本号后提供本机已有的对应 Windows x64 编辑器安装文件。不会执行安装器。下面使用同一工程的 .local/engine-版本 目录，内含 AndroidPlayer 的 Variations、Data 和解出的 unityjit-linux。
+本机调试使用对应 Unity 版本的 Android Build Support。Unity 6 的 Windows Mono 构建还需同版本的 Unix 类库。[类库工具](../tools/player-bcl/src/main.rs)按版本查询 Unity 官方安装源，分段读取安装器中的 unityjit-linux 目录。可在版本号后提供本机已有的对应 Windows x64 编辑器安装文件。不会执行安装器。下面使用同一工程的 .local/engine-版本 目录，内含 AndroidPlayer 的 Variations、Data 和解出的 unityjit-linux。
 
 ```sh
 cargo run --locked --manifest-path tools/player-bcl/Cargo.toml -- 6000.0.61f1
@@ -38,6 +38,18 @@ python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
 
 点击「加载播放器」会在独立子进程中从签名包提取的播放器副本完成动态链接、执行构造函数并检查 JNI 注册结果。构建使用 patch 命令对[构建目录中的上游副本](../native/player/player.cmake)应用鸿蒙适配。此按钮不会进入游戏。
 
+## Unity 2017.4.9f1 原生启动实验
+
+[Unity 2017.4.16f1](https://unity.com/releases/editor/whats-new/2017.4.16f1) 才开始提供 Android ARM64 支持。针对 2017.4.9f1 的 Windows Mono 发行目录，启动器使用 [2017.4.40f1 官方 Android Build Support](https://unity.com/releases/editor/whats-new/2017.4.40f1) 的 ARM64 引擎和托管引擎模块。只转换应用私有副本，保留源版本和目标版本。这个组合共用现有鸿蒙 ARM64 Mono，使用与之配套的 4.x 类库。旧版 2.0 核心库无法直接用于「检查 Mono」。
+
+沿用上文已准备的 6000.0.61f1 类库目录。将 2017.4.40f1 的 AndroidPlayer 解出到本地忽略目录后，运行以下命令再构建 HAP。
+
+```sh
+python3 tools/stage-player.py 2017.4.40f1 .local/engine-2017.4.40f1 --mono-profile .local/engine-6000.0.61f1/unityjit-linux
+```
+
+带旧版 CSteamworks 的样本可单独点「原生离线启动」。只有本次子进程向游戏报告 Steam 服务不可用，不会登录或同步存档。常规「原生启动」和「全屏启动 · 50%」保持原行为。原生进度位于启动器构建目录下的 `User/files`。真机结果和限制见[《茶杯头》记录](../docs/03-windows.md#真机验证-茶杯头)。
+
 ## Steam 游戏入口
 
 对带 Windows Steam 插件的游戏，先在 HMDeck 登录并安装同版本游戏。点游戏卡片的「Steam 启动」，首次在系统选择器确认「下载/com.hmdeck.app/SteamLinuxARM64/library/steamapps」文件夹。只申请读取权限。启动器核对原件和安装版本后，请 HMDeck 按 AppID 启动游戏。游戏使用 Steam 库中的安装和存档，与原生启动的存档分开。见[实测和限制](../docs/04-comparison.md#按-appid-启动)。
@@ -46,7 +58,7 @@ python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
 
 ## 第一次调试签名
 
-签名之前请确认各播放器目录也包含同版本的 `Data/Resources/unity default resources`。该文件和引擎一起打入本机调试包。第三方文件不进 Git。
+签名之前请确认各播放器目录也包含同版本的 `Data/Resources/unity default resources`。Unity 2017 对应 `Data/unity default resources`。该文件和引擎一起打入本机调试包。第三方文件不进 Git。
 
 1. 等工程同步完成。使用 `default` 产品和 `entry` 模块。若账号已有固定包名，先核对 [AppScope/app.json5](AppScope/app.json5)。
 2. 进入 **File → Project Structure → Project → Signing Configs**。选中 `default`，勾选 **Automatically generate signature**。若界面还显示 **Support HarmonyOS**，一并勾选。

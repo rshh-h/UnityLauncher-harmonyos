@@ -39,6 +39,22 @@ fn select_profile(player: &Path, pack: &Path) -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
+// Some Steam builds retain a Galaxy entry in MonoManager after the publisher
+// removed that SDK. Preserve missing-dependency errors for actual references.
+fn stale_galaxy_entry(data: &Path) -> bool {
+    let managed = data.join("Managed");
+    if !data.join("Plugins/CSteamworks.dll").is_file() || managed.join("GalaxyCSharp.dll").exists() {
+        return false;
+    }
+    let Ok(mut files) = fs::read_dir(managed) else { return false };
+    files.all(|entry| {
+        let Ok(entry) = entry else { return false };
+        !super::is_dll(&entry.path()) || androiddata::clrmeta::Assembly::open(entry.path())
+            .and_then(|asm| asm.assembly_refs())
+            .is_ok_and(|refs| !refs.iter().any(|name| name.eq_ignore_ascii_case("GalaxyCSharp")))
+    })
+}
+
 fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
     // The launcher owns routing. The converter validates the requested format and files.
     let request: Value = serde_json::from_str(params)?;
@@ -59,7 +75,8 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
     let config = root.join("config.json");
     let version = androiddata::android_data::player_version(&player.to_string_lossy())
         .ok_or("播放器版本缺失")?;
-    if request["unityVersion"] != version.to_string() {
+    let source = request["unityVersion"].as_str().ok_or("游戏版本缺失")?;
+    if request["playerVersion"] != version.to_string() {
         return Err("播放器版本与运行计划不符".into());
     }
     let ready = pack.join("ready-2.json");
@@ -103,7 +120,7 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
         ..Default::default()
     };
     convert::cli::run(&cli)?;
-    let argv = [
+    let mut argv = [
         "--src",
         &cli.data,
         "--pkg",
@@ -122,16 +139,36 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
         "--zip-dir",
         &pack.to_string_lossy(),
     ]
-    .map(str::to_string);
+    .map(str::to_string).to_vec();
+    // The ARM64 bridge runs a 4.x profile. Supply framework DLLs at pack time
+    // so the archived data and the child process use the same assembly set.
+    if androiddata::android_data::dotnet_level(&cli.data) == Some(2) {
+        let profile = player.join("Bcl");
+        for name in port::config::MONO64_CLASSLIBS {
+            let path = profile.join(name);
+            if !path.is_file() {
+                return Err(format!("旧版 Mono 需要 4.x 类库 {name}").into());
+            }
+            argv.push("--managed-file".into());
+            argv.push(path.to_string_lossy().into_owned());
+        }
+    }
+    if stale_galaxy_entry(&game) {
+        argv.extend(["--drop-missing-assembly".into(), "GalaxyCSharp.dll".into()]);
+    }
     androiddata::android_data_main(&argv).map_err(|e| format!("打包失败 {e:?}"))?;
-    let manifest: Value = serde_json::from_slice(&fs::read(pack.join("android_package.json"))?)?;
+    let manifest_path = pack.join("android_package.json");
+    let mut manifest: Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
     if manifest["scripting"] != "mono"
         || manifest["abi"] != "arm64-v8a"
-        || manifest["unity_version"] != version.to_string()
+        || manifest["unity_version"] != source
         || manifest["streaming_assets"]["mode"].as_str().unwrap_or("obb") != streaming
     {
         return Err("生成的数据包与播放器不匹配".into());
     }
+    // PortMaster records the source release for same-line migrations.
+    manifest["player_version"] = json!(version.to_string());
+    fs::write(manifest_path, serde_json::to_vec(&manifest)?)?;
     let mut total = 0;
     let mut sizes = json!({});
     for key in ["apk", "main_obb", "patch_obb"] {

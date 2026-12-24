@@ -47,10 +47,18 @@ fn inspect(data: &Path) -> Result<Value, String> {
     let mut scripts = Vec::new();
     let mut backend_data = Value::Null;
     let backend = facts.str("backend");
-    let runtime = root.join("MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll");
+    // Older Windows players ship Mono inside the data directory.
+    let modern = "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll";
+    let legacy = format!("{name}_Data/Mono/EmbedRuntime/mono.dll");
+    let runtime = match (root.join(modern).is_file(), root.join(&legacy).is_file()) {
+        (true, false) => Some(modern),
+        (false, true) => Some(legacy.as_str()),
+        (false, false) => None,
+        (true, true) => return Err("同时发现两套 Mono 运行库，请选择未混合的发行目录".into()),
+    };
     match backend {
         "mono" => {
-            require_pe("MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")?;
+            require_pe(runtime.ok_or_else(|| format!("未找到 Mono 运行库，已检查 {modern} 和 {legacy}"))?)?;
             let dir = data.join("Managed");
             for entry in fs::read_dir(&dir).map_err(|_| "无法读取 Managed")? {
                 let file = entry.map_err(|e| e.to_string())?.path();
@@ -71,7 +79,7 @@ fn inspect(data: &Path) -> Result<Value, String> {
             if scripts.is_empty() { return Err("Managed 内未找到游戏程序集".into()); }
         }
         "il2cpp" => {
-            if runtime.exists() && data.join("Managed").exists() {
+            if runtime.is_some() && data.join("Managed").exists() {
                 return Err("同时发现 Mono 和 IL2CPP 文件，请选择未混合的发行目录".into());
             }
             require_pe("GameAssembly.dll")?;
@@ -89,7 +97,8 @@ fn inspect(data: &Path) -> Result<Value, String> {
         "platform":"Windows", "unity":unity, "backend":backend, "arch":arch,
         "build":guid, "version":"未知", "plugins":plugins, "managed":managed.len(),
         "scripts":scripts, "engineHash":engine, "il2cpp":backend_data,
-        "hasAddressables":data.join("StreamingAssets/aa/settings.json").is_file()
+        "hasAddressables":data.join("StreamingAssets/aa/settings.json").is_file(),
+        "hasAssetBundles":data.join("StreamingAssets/AssetBundles").is_dir()
     }))
 }
 

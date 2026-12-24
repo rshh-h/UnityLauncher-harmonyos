@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'launcher/entry/src/main/resources/rawfile/players'
 
 
-def stage(version, android):
+def stage(version, android, mono_profile=None):
     if not re.fullmatch(r'\d+\.\d+\.\d+[abfp]\d+', version):
         raise ValueError('需要完整 Unity 版本')
     base = android / 'Variations/il2cpp'
@@ -23,7 +23,9 @@ def stage(version, android):
         raise ValueError('缺少 UnityEngine.CoreModule.dll')
     resources = android / 'Data/Resources/unity default resources'
     if not resources.is_file():
-        raise ValueError('缺少 Data/Resources/unity default resources')
+        resources = android / 'Data/unity default resources'  # Unity 2017
+    if not resources.is_file():
+        raise ValueError('缺少 unity default resources')
     path = OUT / version
     path.mkdir(parents=True, exist_ok=True)
     if set(p.name for p in path.glob('*.dll')) - set(p.name for p in modules):
@@ -32,7 +34,7 @@ def stage(version, android):
         shutil.copyfile(src, path / src.name)
     (path / 'libunity.so').write_bytes(engine)
     shutil.copyfile(resources, path / 'unity default resources')
-    profile = android / 'unityjit-linux'
+    profile = mono_profile or android / 'unityjit-linux'
     if (profile / 'mscorlib.dll').is_file():
         bcl = path / 'Bcl'
         bcl.mkdir(exist_ok=True)
@@ -46,5 +48,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('version')
     parser.add_argument('android_player', type=Path)
+    parser.add_argument('--mono-profile', type=Path, help='与 HAP 中 ARM64 Mono 配套的 4.x 类库目录')
     args = parser.parse_args()
-    stage(args.version, args.android_player)
+    stage(args.version, args.android_player, args.mono_profile)
