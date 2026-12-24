@@ -92,10 +92,31 @@ static void on_tick(long long timestamp, void *unused)
     atomic_store(&tick_pending, 0);
 }
 
+// EGL leaves window depth undefined after a swap. Some players composite
+// offscreen color, clear only stencil, then depth-test their overlay. Give
+// the next frame a far plane without touching the player's offscreen depth.
+static void reset_window_depth(void)
+{
+    GLint fb;
+    GLboolean write;
+    const GLfloat far_depth = 1.0f;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &write);
+    GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+    if (fb) glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    if (!write) glDepthMask(GL_TRUE);
+    if (scissor) glDisable(GL_SCISSOR_TEST);
+    glClearBufferfv(GL_DEPTH, 0, &far_depth);
+    if (scissor) glEnable(GL_SCISSOR_TEST);
+    if (!write) glDepthMask(GL_FALSE);
+    if (fb) glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb);
+}
+
 static void swapped(void *unused, int ok)
 {
     record_swap(ok);
     if (!ok) { fprintf(stderr, "eglSwapBuffers failed\n"); return; }
+    reset_window_depth();
     int n = atomic_fetch_add(&frames, 1) + 1;
     if (vsync && !atomic_exchange(&tick_pending, 1)) {
         if (OH_NativeVSync_RequestFrame(vsync, on_tick, NULL)) atomic_store(&tick_pending, 0);
