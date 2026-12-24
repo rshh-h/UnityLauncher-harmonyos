@@ -74,7 +74,15 @@
 
 --- a/crates/convert/src/steps/d3d11.rs
 +++ b/crates/convert/src/steps/d3d11.rs
-@@ -1527,4 +1527,10 @@
+@@ -961,3 +961,6 @@
+     let compact = line >= (2020, 1);
+-    let separate = serializer == Some(bindings::SEPARATE_PARAMS_FROM);
++    // Serializer 202012090 exists with both layouts. In the single-list
++    // layout (no stageCounts) the binding data still follows the code.
++    let separate = serializer == Some(bindings::SEPARATE_PARAMS_FROM)
++        && blobs.stage_counts.is_some();
+     let mut cache: HashMap<((i64, Option<i64>), (i64, Option<i64>)), Cached> = HashMap::new();
+@@ -1527,4 +1530,10 @@
      r.notes.extend(notes);
      r.notes.extend(uv_notes);
 +    let es = if let Some(corrected) = shaderx::grabfetch::fix_d3d_grab(&es) {
