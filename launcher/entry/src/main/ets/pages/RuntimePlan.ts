@@ -54,16 +54,19 @@ export function readPlayers(list: (path: string) => string[]): Player[] {
 }
 
 // 2017.4.9 predates Android arm64. Only this pair uses same-line data migration.
-function playerVersion(version: string): string {
-  return version === '2017.4.9f1' ? '2017.4.40f1' : version;
+function playerVersion(game: Game): string {
+  return game.backend === 'mono' && game.unity === '2017.4.9f1' ? '2017.4.40f1' : game.unity;
 }
 
 function nativeRequirements(game: Game, player: Player | undefined, actions: RuntimeAction[]): string[] {
-  if (game.backend !== 'mono') {
-    return [game.backend === 'il2cpp' ?
-      'ARM64 Mono 无法直接执行 Windows ' + game.arch + ' 版 IL2CPP GameAssembly' : '未识别的脚本后端'];
+  if (game.backend === 'il2cpp') {
+    // The signed player can initialize without loading any desktop code.
+    // A working player alone cannot execute the game's native assembly.
+    if (player && player.files.includes('libunity.so')) actions.push('player');
+    return ['游戏逻辑已编译为 Windows ' + game.arch + ' 版 GameAssembly.dll，缺少鸿蒙 ARM64 可加载的 IL2CPP 游戏库'];
   }
-  const target = playerVersion(game.unity);
+  if (game.backend !== 'mono') return ['未识别的脚本后端'];
+  const target = playerVersion(game);
   const migrate = target !== game.unity;
   if (!migrate && !/^(2019\.4|2021\.3|2022\.3|6000\.0)\.\d+f\d+$/.test(game.unity)) {
     return ['当前尚未适配 Unity ' + game.unity + ' 的 Mono 运行环境'];
@@ -103,7 +106,7 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
       actions.push('steam');
     }
     if (game.arch === 'x86_64' && !/[\\/|]/.test(game.exe)) actions.push('wine');
-    player = players.find((p: Player) => p.version === playerVersion(game.unity));
+    player = players.find((p: Player) => p.version === playerVersion(game));
     missing = nativeRequirements(game, player, actions);
   }
   const plan: RuntimePlan = {
@@ -114,7 +117,7 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
   if (executionMode && !actions.includes(executionMode)) {
     if (executionMode === 'steam') throw new Error('当前发行目录未检测到 Windows Steam 插件。');
     if (executionMode === 'wine') throw new Error('对照运行需要有效的 Windows x64 主程序。');
-    if (executionMode === 'offline') throw new Error('原生离线启动需要可用的播放器和 Steam 插件。');
+    if (executionMode === 'offline' && !missing.length) throw new Error('原生离线启动需要可用的播放器和 Steam 插件。');
     throw new Error(describePlan(plan));
   }
   if ((executionMode === 'native' || executionMode === 'offline' || executionMode === 'assets') &&

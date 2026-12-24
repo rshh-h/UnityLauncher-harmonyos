@@ -95,7 +95,8 @@ struct Index {
         this.updateLibrary(this.plans.map((item: RuntimePlan) => item.game.id === game.id ? current : item.game));
       }
       const outcome = await runPlan(plan, this.context, (line: string) => { this.result = line; });
-      this.result = outcome.message;
+      this.result = mode === 'player' && current.backend === 'il2cpp' ?
+        outcome.message + ' · 仅检查引擎，未启动游戏' : outcome.message;
       if (outcome.session) {
         this.session = outcome.session;
         if (fullscreen) {

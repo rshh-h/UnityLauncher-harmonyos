@@ -114,6 +114,20 @@ test('四条 Mono 分支按完整版本匹配，32 位桌面入口也可用 ARM6
   }
 });
 
+test('IL2CPP 只可独立检查同版本引擎，不能用播放器代替游戏逻辑', () => {
+  const game = { ...a, backend: 'il2cpp', unity: '2018.4.24f1', managed: 0, plugins: [] };
+  const engine = { version: game.unity, folder: 'players/' + game.unity, files: ['libunity.so'], bcl: [] };
+  const plan = createRuntimePlan(game, [engine], 'player');
+  assert.deepEqual(plan.actions, ['wine', 'player']);
+  assert.match(describePlan(plan), /GameAssembly\.dll/);
+  for (const action of ['native', 'offline', 'assets', 'mono', 'bridge']) {
+    assert.throws(() => createRuntimePlan(game, [engine], action), /GameAssembly\.dll/);
+  }
+  assert.throws(() => createRuntimePlan(game, [{ ...engine, files: [] }], 'player'), /不可用/);
+  assert.throws(() => createRuntimePlan({ ...game, unity: '2017.4.9f1' },
+    [{ ...engine, version: '2017.4.40f1' }], 'player'), /不可用/);
+});
+
 test('缺组件时仅禁用依赖它的操作', () => {
   const player = players.find(p => p.version === a.unity);
   for (const [file, allowed] of [

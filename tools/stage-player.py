@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'launcher/entry/src/main/resources/rawfile/players'
 
 
-def stage(version, android, mono_profile=None):
+def stage(version, android, mono_profile=None, *, engine_only=False):
     if not re.fullmatch(r'\d+\.\d+\.\d+[abfp]\d+', version):
         raise ValueError('需要完整 Unity 版本')
     base = android / 'Variations/il2cpp'
@@ -17,6 +17,12 @@ def stage(version, android, mono_profile=None):
     if (engine[:5] != b'\x7fELF\x02' or engine[18:20] != b'\xb7\0'
             or (version.encode() + b'\0') not in engine):
         raise ValueError(f'{version} 的版本字符串或 ARM64 架构不符')
+    path = OUT / version
+    if engine_only:
+        path.mkdir(parents=True, exist_ok=True)
+        (path / 'libunity.so').write_bytes(engine)
+        print(version, 'libunity SHA-256', hashlib.sha256(engine).hexdigest())
+        return
     managed = base / 'Managed'
     modules = sorted(managed.glob('UnityEngine*.dll'))
     if not (managed / 'UnityEngine.CoreModule.dll').is_file():
@@ -33,7 +39,6 @@ def stage(version, android, mono_profile=None):
         profile = android / 'unityjit'
     if not (profile / 'mscorlib.dll').is_file():
         raise ValueError('缺少 Mono 基础类库，请先运行 player-bcl 或指定 --mono-profile')
-    path = OUT / version
     path.mkdir(parents=True, exist_ok=True)
     if set(p.name for p in path.glob('*.dll')) - set(p.name for p in modules):
         raise ValueError(f'发现遗留模块，请核查 {path}')
@@ -58,6 +63,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('version')
     parser.add_argument('android_player', type=Path)
-    parser.add_argument('--mono-profile', type=Path, help='与 HAP 中 ARM64 Mono 配套的 4.x 类库目录')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--mono-profile', type=Path, help='与 HAP 中 ARM64 Mono 配套的 4.x 类库目录')
+    mode.add_argument('--engine-only', action='store_true', help='仅准备 ARM64 播放器用于独立加载检查')
     args = parser.parse_args()
-    stage(args.version, args.android_player, args.mono_profile)
+    stage(args.version, args.android_player, args.mono_profile, engine_only=args.engine_only)
