@@ -82,9 +82,18 @@
 +    let separate = serializer == Some(bindings::SEPARATE_PARAMS_FROM)
 +        && blobs.stage_counts.is_some();
      let mut cache: HashMap<((i64, Option<i64>), (i64, Option<i64>)), Cached> = HashMap::new();
-@@ -1527,4 +1530,10 @@
+@@ -1527,4 +1530,19 @@
      r.notes.extend(notes);
      r.notes.extend(uv_notes);
++    // URP on GLES indexes at most 32 additional lights. HLSLcc emits
++    // desktop-sized arrays in both stages, which can exceed GLES limits.
++    let es = if es.contains("_AdditionalLights") {
++        let (mobile, n) = shaderx::metal::urp_mobile_lights(&es);
++        if n > 0 {
++            r.notes.push(format!("urp-mobile-lights {n}"));
++        }
++        mobile
++    } else { es };
 +    let es = if let Some(corrected) = shaderx::grabfetch::fix_d3d_grab(&es) {
 +        r.notes.push("FRAGMENT grab-origin 1".to_string());
 +        corrected
@@ -93,3 +102,10 @@
 +    };
      Ok(Ok((es, info, typ)))
  }
+--- a/crates/shaderx/src/metal.rs
++++ b/crates/shaderx/src/metal.rs
+@@ -2723,3 +2723,3 @@
+ /// element past 32 is ever read. -> (text, arrays changed)
+-fn urp_mobile_lights(src: &str) -> (String, usize) {
++pub fn urp_mobile_lights(src: &str) -> (String, usize) {
+     let mut n = 0;
