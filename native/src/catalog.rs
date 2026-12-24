@@ -1,6 +1,6 @@
-//! Prepare streamed videos and publish the file sizes of local Addressables bundles.
-//! PortMaster already regenerates the CRC and normalizes RuntimePath in its catalog.
-use androiddata::streaming::{b64decode, b64encode};
+//! Publish the sizes and enabled CRCs of the final local Addressables bundles.
+//! Shader conversion can change the payload before PortMaster sees the original CRC.
+use androiddata::streaming::{b64decode, b64encode, bundle_crc};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::Path};
 use unityfs::bundle::{pack_file, Bundle, PackHeader, PackNode};
@@ -8,6 +8,7 @@ use unityfs::platform::MiniBundle;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const RUNTIME: &str = "{UnityEngine.AddressableAssets.Addressables.RuntimePath}/";
+pub const READY: &str = "addressables-v2";
 
 fn word(src: &[u8]) -> usize {
     u32::from_le_bytes(src[..4].try_into().unwrap()) as usize
@@ -93,7 +94,7 @@ fn update(catalog: &mut Value, dir: &Path) -> Result<usize> {
     for (offset, rows) in offsets {
         next.extend_from_slice(extra.get(last..offset).ok_or("无效的资源偏移")?);
         let new_offset = u32::try_from(next.len())?.to_le_bytes();
-        let mut size = None;
+        let mut paths = Vec::new();
         for row in rows {
             entries[row + 16..row + 20].copy_from_slice(&new_offset);
             let Some(id) = ids.get(word(&entries[row..])).and_then(Value::as_str) else {
@@ -105,17 +106,12 @@ fn update(catalog: &mut Value, dir: &Path) -> Result<usize> {
             if !rel.ends_with(".bundle") || rel.split('/').any(|p| matches!(p, "" | "." | "..")) {
                 continue;
             }
-            let path = dir.join(rel);
-            prepare_video(&path)?;
-            let n = fs::metadata(path)?.len();
-            if size.replace(n).is_some_and(|other| other != n) {
-                return Err("不同大小的资源共用同一条属性".into());
-            }
+            paths.push(dir.join(rel));
         }
         last = offset;
-        let Some(size) = size else {
+        if paths.is_empty() {
             continue;
-        };
+        }
         if extra.get(offset) != Some(&7) {
             continue;
         } // JsonObject, two short type names + UTF-16 LE
@@ -130,13 +126,34 @@ fn update(catalog: &mut Value, dir: &Path) -> Result<usize> {
             .map(|s| u16::from_le_bytes([s[0], s[1]]))
             .collect();
         let mut options: Value = serde_json::from_str(&String::from_utf16(&units)?)?;
-        let Some(old) = options["m_BundleSize"].as_u64() else {
-            continue;
-        };
-        if old == size {
+        let check = options["m_Crc"].as_u64().is_some_and(|crc| crc != 0);
+        let mut actual = None;
+        for path in paths {
+            prepare_video(&path)?;
+            let size = fs::metadata(&path)?.len();
+            let crc = if check {
+                Some(bundle_crc(&path)?)
+            } else {
+                None
+            };
+            let facts = (size, crc);
+            if actual.replace(facts).is_some_and(|prev| prev != facts) {
+                return Err("不同大小或校验值的资源共用同一条属性".into());
+            }
+        }
+        let (size, crc) = actual.unwrap();
+        let resize = options["m_BundleSize"]
+            .as_u64()
+            .is_some_and(|old| old != size);
+        if !resize && crc.is_none_or(|n| options["m_Crc"] == n) {
             continue;
         }
-        options["m_BundleSize"] = json!(size);
+        if resize {
+            options["m_BundleSize"] = json!(size);
+        }
+        if let Some(crc) = crc {
+            options["m_Crc"] = json!(crc);
+        }
         let text = options.to_string();
         next.extend_from_slice(&extra[offset..p]);
         next.extend_from_slice(&u32::try_from(2 * text.encode_utf16().count())?.to_le_bytes());
@@ -172,20 +189,70 @@ pub fn finish(pack: &Path) -> Result<()> {
             let temp = file.with_extension("json.tmp");
             fs::write(&temp, serde_json::to_vec(&c)?)?;
             fs::rename(temp, file)?;
-            println!("已写入 {count} 个转换后资源包的实际长度");
+            println!("已更新 {count} 条资源包长度或 CRC");
         }
     }
     // Publish only after updating all catalogs. An interrupted migration can retry.
-    fs::write(pack.join("video-bundles-v1"), [])?;
+    fs::write(pack.join(READY), [])?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use androiddata::streaming::bundle_crc;
     use std::sync::Arc;
     use unityfs::source::MemSource;
+
+    #[test]
+    fn catalog_checks_final_payload_even_when_size_is_unchanged() -> Result<()> {
+        let dir = std::env::temp_dir();
+        let name = format!("test-crc-{}.bundle", std::process::id());
+        let path = dir.join(&name);
+        let header = PackHeader {
+            signature: "UnityFS".into(),
+            format: 8,
+            player: "5.x.x".into(),
+            engine: "2021.3.5f1".into(),
+            aligned: true,
+        };
+        let node = PackNode {
+            name: "CAB-test".into(),
+            flags: 4,
+            src: Arc::new(MemSource(vec![31; 1024])),
+        };
+        pack_file(&path, &header, &[node], 0xc2, 2)?;
+        let crc = bundle_crc(&path)?;
+        let size = fs::metadata(&path)?.len();
+        for initial in [1, 0, crc] {
+            let options = json!({"m_BundleSize": size, "m_Crc": initial});
+            let text: Vec<_> = options
+                .to_string()
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            let mut extra = vec![7, 1, b'a', 1, b'c'];
+            extra.extend((text.len() as u32).to_le_bytes());
+            extra.extend(text);
+            let mut entries = vec![0; 32];
+            entries[0] = 1;
+            let mut catalog = json!({
+                "m_InternalIds": [format!("{RUNTIME}{name}")],
+                "m_EntryDataString": b64encode(&entries),
+                "m_ExtraDataString": b64encode(&extra)
+            });
+            assert_eq!(update(&mut catalog, &dir)?, usize::from(initial == 1));
+            let record = b64decode(catalog["m_ExtraDataString"].as_str().unwrap())?;
+            let units: Vec<_> = record[9..]
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect();
+            let result: Value = serde_json::from_str(&String::from_utf16(&units)?)?;
+            assert_eq!(result["m_Crc"], if initial == 0 { 0 } else { crc });
+            assert_eq!(update(&mut catalog, &dir)?, 0);
+        }
+        fs::remove_file(path)?;
+        Ok(())
+    }
 
     #[test]
     fn only_video_is_uncompressed_and_payload_crc_is_preserved() -> Result<()> {
