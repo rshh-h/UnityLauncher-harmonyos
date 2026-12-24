@@ -46,7 +46,6 @@ fn inspect(data: &Path) -> Result<Value, String> {
     let mut managed = Vec::new();
     let mut scripts = Vec::new();
     let mut backend_data = Value::Null;
-    let plan;
     let backend = facts.str("backend");
     let runtime = root.join("MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll");
     match backend {
@@ -70,7 +69,6 @@ fn inspect(data: &Path) -> Result<Value, String> {
                 scripts.push(json!({"name":base,"sha256":fingerprint(file)?}));
             }
             if scripts.is_empty() { return Err("Managed 内未找到游戏程序集".into()); }
-            plan = "可尝试匹配 ARM64 Player 和 Mono。仍需核对原生插件、图形和脚本绑定。";
         }
         "il2cpp" => {
             if runtime.exists() && data.join("Managed").exists() {
@@ -79,8 +77,6 @@ fn inspect(data: &Path) -> Result<Value, String> {
             require_pe("GameAssembly.dll")?;
             let md = data.join("il2cpp_data/Metadata/global-metadata.dat");
             backend_data = json!({"metadata":fingerprint(&md)?,"gameAssembly":fingerprint(&root.join("GameAssembly.dll"))?});
-            plan = if arch == "arm64" { "仍需适配 Windows 原生接口和播放器。" }
-                   else { "GameAssembly 是异构机器码，无法由 ARM64 Mono 直接运行。" };
         }
         _ => return Err("缺少可识别的 Managed 或 IL2CPP 运行文件".into()),
     }
@@ -92,7 +88,8 @@ fn inspect(data: &Path) -> Result<Value, String> {
         "id":id, "title":title, "dir":root, "exe":exe.str("file"), "data":data,
         "platform":"Windows", "unity":unity, "backend":backend, "arch":arch,
         "build":guid, "version":"未知", "plugins":plugins, "managed":managed.len(),
-        "scripts":scripts, "engineHash":engine, "il2cpp":backend_data, "plan":plan
+        "scripts":scripts, "engineHash":engine, "il2cpp":backend_data,
+        "hasAddressables":data.join("StreamingAssets/aa/settings.json").is_file()
     }))
 }
 

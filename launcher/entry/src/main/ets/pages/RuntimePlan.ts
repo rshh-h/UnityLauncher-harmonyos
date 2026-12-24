@@ -1,0 +1,151 @@
+// Only scan facts belong in games.json. Recompute capabilities for the installed HAP.
+export interface Plugin {
+  file: string;
+  arch: string;
+}
+
+export interface Game {
+  id: string;
+  title: string;
+  platform: string;
+  unity: string;
+  backend: string;
+  arch: string;
+  build: string;
+  exe: string;
+  dir: string;
+  data: string;
+  managed: number;
+  plugins: Plugin[];
+  sourceUri: string;
+  hasAddressables?: boolean; // Older libraries acquire this fact on the next source check.
+}
+
+export interface Player {
+  version: string;
+  folder: string;
+  files: string[];
+  bcl: string[];
+}
+
+export type RuntimeAction = 'mono' | 'bridge' | 'player' | 'assets' | 'native' | 'steam' | 'wine';
+
+export interface RuntimePlan {
+  game: Game;
+  player?: Player;
+  assetLayout: 'archives' | 'desktop' | 'pending';
+  graphicsApi: 'GLES3';
+  missingFeatures: string[];
+  actions: RuntimeAction[];
+  executionMode?: RuntimeAction;
+}
+
+// Enumerate only filenames, once per app launch. Never guess a nearby patch version.
+export function readPlayers(list: (path: string) => string[]): Player[] {
+  const players: Player[] = [];
+  for (const version of list('players')) {
+    const folder = 'players/' + version;
+    const files = list(folder);
+    const bcl = files.includes('Bcl') ? list(folder + '/Bcl') : [];
+    players.push({ version, folder, files, bcl });
+  }
+  return players;
+}
+
+function nativeRequirements(game: Game, player: Player | undefined, actions: RuntimeAction[]): string[] {
+  if (game.backend !== 'mono') {
+    return [game.backend === 'il2cpp' ?
+      'ARM64 Mono 无法直接执行 Windows ' + game.arch + ' 版 IL2CPP GameAssembly' : '未识别的脚本后端'];
+  }
+  if (!/^6000\.0\.\d+f\d+$/.test(game.unity)) {
+    return ['Unity ' + game.unity + ' 不在当前 Mono 支持的 6000.0 正式版范围内'];
+  }
+
+  // Each diagnostic needs only its own inputs. Missing player files do not block Mono itself.
+  actions.push('mono');
+  if (!player) return ['安装包缺少 Unity ' + game.unity + ' ARM64 播放器'];
+  const missing: string[] = [];
+  if (player.files.includes('UnityEngine.CoreModule.dll')) actions.push('bridge');
+  else missing.push('UnityEngine.CoreModule.dll');
+  if (!player.files.includes('unity default resources')) missing.push('unity default resources');
+  if (!player.bcl.includes('mscorlib.dll')) missing.push('Bcl/mscorlib.dll');
+  if (!missing.length) actions.push('assets');
+  if (player.files.includes('libunity.so')) actions.push('player');
+  else missing.push('libunity.so');
+  if (!missing.length) actions.push('native');
+  return missing;
+}
+
+export function createRuntimePlan(game: Game, players: Player[], executionMode?: RuntimeAction): RuntimePlan {
+  const actions: RuntimeAction[] = [];
+  let missing: string[];
+  let player: Player | undefined;
+  if (!/^[\da-f]{64}$/.test(game.id)) {
+    missing = ['构建标识无效，请重新导入'];
+  } else if (game.platform !== 'Windows') {
+    missing = ['当前仅支持 Windows 发行目录'];
+  } else {
+    if (game.plugins.some((p: Plugin) => /(^|[/\\])steam_api(64)?\.dll$/i.test(p.file))) {
+      actions.push('steam');
+    }
+    if (game.arch === 'x86_64' && !/[\\/|]/.test(game.exe)) actions.push('wine');
+    player = players.find((p: Player) => p.version === game.unity);
+    missing = nativeRequirements(game, player, actions);
+  }
+  const plan: RuntimePlan = {
+    game, player, actions, executionMode, missingFeatures: missing, graphicsApi: 'GLES3',
+    assetLayout: game.hasAddressables === undefined ? 'pending' : game.hasAddressables ? 'desktop' : 'archives'
+  };
+  if (executionMode && !actions.includes(executionMode)) {
+    if (executionMode === 'steam') throw new Error('当前发行目录未检测到 Windows Steam 插件。');
+    if (executionMode === 'wine') throw new Error('对照运行需要有效的 Windows x64 主程序。');
+    throw new Error(describePlan(plan));
+  }
+  if ((executionMode === 'native' || executionMode === 'assets') && plan.assetLayout === 'pending') {
+    throw new Error('未核对游戏资源布局，请重新扫描。');
+  }
+  return plan;
+}
+
+export function describePlan(plan: RuntimePlan): string {
+  if (plan.missingFeatures.length) {
+    return '原生启动不可用 · ' + (plan.player && plan.actions.includes('mono') ? 'Unity ' + plan.game.unity + ' 缺少 ' : '') +
+      plan.missingFeatures.join('、');
+  }
+  const layout = plan.assetLayout === 'pending' ? '启动时核对资源布局' :
+    plan.assetLayout === 'desktop' ? '桌面目录（Addressables）' : '归档资源';
+  return '已匹配 ARM64 播放器 · Mono JIT · ' + plan.graphicsApi + ' · ' + layout +
+    (plan.game.plugins.length ? ' · 插件兼容性待验证' : '');
+}
+
+export interface PackageInfo {
+  build_id: string;
+  unity_version: string;
+  abi: string;
+  scripting: string;
+  streaming_assets?: { mode: string };
+}
+
+function streamingMode(plan: RuntimePlan): string {
+  if (plan.assetLayout === 'pending') throw new Error('未核对游戏资源布局，请重新扫描。');
+  return plan.assetLayout === 'desktop' ? 'loose' : 'obb';
+}
+
+export function matchesPackage(plan: RuntimePlan, pack: PackageInfo): boolean {
+  // PortMaster omits streaming_assets for its default OBB layout.
+  const mode = pack.streaming_assets ? pack.streaming_assets.mode : 'obb';
+  return !!pack.build_id && pack.unity_version === plan.game.unity && pack.abi === 'arm64-v8a' &&
+    pack.scripting === plan.game.backend && mode === streamingMode(plan);
+}
+
+export function conversionParams(plan: RuntimePlan, root: string, reuse: boolean): string {
+  return JSON.stringify({ root, reuse, unityVersion: plan.game.unity, graphicsApi: plan.graphicsApi,
+    streamingAssets: streamingMode(plan) });
+}
+
+// Only a successful converter response can open a game window, regardless of the display text.
+export function conversionResult(reply: string): string {
+  if (reply.startsWith('OK ')) return reply.substring(3);
+  if (reply.startsWith('ERROR ')) throw new Error(reply.substring(6));
+  throw new Error('转换进程未返回有效结果。');
+}

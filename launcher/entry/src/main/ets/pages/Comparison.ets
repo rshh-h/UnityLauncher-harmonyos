@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs, fileShare, fileUri, hash, picker } from '@kit.CoreFileKit';
-import { Game, verifyBuild, verifySource } from './Library';
+import { verifyBuild } from './Library';
+import { Game } from './RuntimePlan';
 
 const WINE_GAMES = 'file://docs/storage/Users/currentUser/Download/app.hackeris.winehua/games';
 
@@ -63,10 +64,6 @@ async function stage(game: Game, path: string): Promise<void> {
 }
 
 export async function runComparison(context: common.UIAbilityContext, game: Game): Promise<string> {
-  if (game.platform !== 'Windows' || game.arch !== 'x86_64' || /[\\/|]/.test(game.exe)) {
-    throw new Error('对照运行当前支持 Windows x64 游戏。');
-  }
-  await verifySource(game);
   const root = await authorizeCopies(context);
   // The store can replace the executable without rebuilding the Unity data.
   const exeHash = await hash.hash(game.dir + '/' + game.exe, 'sha256');

@@ -160,6 +160,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *preferred_hz = strtok_r(NULL, "\n", &context);
     if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
     int loose = !strcmp(layout, "desktop");
+    if (!loose && strcmp(layout, "archives")) return "资源布局无效";
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
     char managed[PATH_MAX], lib[PATH_MAX], meta[128];
     snprintf(log, sizeof log, "%s/game.log", dir);

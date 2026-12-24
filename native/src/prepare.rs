@@ -39,7 +39,19 @@ fn select_profile(player: &Path, pack: &Path) -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
-fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
+fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
+    // The launcher owns routing. The converter validates the requested format and files.
+    let request: Value = serde_json::from_str(params)?;
+    let root = Path::new(request["root"].as_str().ok_or("缺少转换目录")?);
+    let reuse = request["reuse"].as_bool().ok_or("缺少资源复用标记")?;
+    let streaming = match request["streamingAssets"].as_str() {
+        Some(mode @ ("loose" | "obb")) => mode,
+        _ => return Err("资源布局无效".into()),
+    };
+    let graphics_api = match request["graphicsApi"].as_str() {
+        Some("GLES3") => 11,
+        _ => return Err("不支持的图形接口".into()),
+    };
     let game = root.join("Source/Game_Data");
     let player = root.join("AndroidPlayer");
     let out = root.join("Output");
@@ -47,8 +59,11 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let config = root.join("config.json");
     let version = androiddata::android_data::player_version(&player.to_string_lossy())
         .ok_or("播放器版本缺失")?;
+    if request["unityVersion"] != version.to_string() {
+        return Err("播放器版本与运行计划不符".into());
+    }
     let ready = pack.join("ready-2.json");
-    if ready.exists() {
+    if reuse {
         let record: Value = serde_json::from_slice(&fs::read(&ready)?)?;
         let sizes = record["archives"].as_object().ok_or("资源包记录不完整")?;
         if record["unity"] != version.to_string()
@@ -69,7 +84,6 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let pack = root.join("Package.next");
     let previous = root.join("Package.previous");
     let db = game.join("Managed/Assembly-CSharp.dll");
-    let addressables = game.join("StreamingAssets/aa/settings.json").is_file();
     let before = if db.exists() {
         Some(fingerprint(&db)?)
     } else {
@@ -78,7 +92,7 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
 
     let settings = json!({
         "steps": ["shaders", "settings", "audio"],
-        "settings": {"graphics_apis": [11]},
+        "settings": {"graphics_apis": [graphics_api]},
         "shaders": {"from": ["glcore", "d3d11"], "precision": "highp"}
     });
     fs::write(&config, settings.to_string())?;
@@ -102,7 +116,7 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
         "com.yiyi.unitylauncher",
         "--mono64",
         "--streaming-assets",
-        if addressables { "loose" } else { "obb" },
+        streaming,
         "--pack",
         "all",
         "--zip-dir",
@@ -114,6 +128,7 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     if manifest["scripting"] != "mono"
         || manifest["abi"] != "arm64-v8a"
         || manifest["unity_version"] != version.to_string()
+        || manifest["streaming_assets"]["mode"].as_str().unwrap_or("obb") != streaming
     {
         return Err("生成的数据包与播放器不匹配".into());
     }
@@ -179,12 +194,15 @@ fn prepare(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn convert_game(path: *const c_char) -> *mut c_char {
-    let root = CStr::from_ptr(path).to_string_lossy();
-    let result = std::panic::catch_unwind(|| prepare(Path::new(root.as_ref())))
-        .unwrap_or_else(|_| Err("转换中断，请检查应用日志".into()))
-        .unwrap_or_else(|e| format!("资源转换失败 · {e}"));
-    CString::new(result.replace(['\r', '\n', '\0'], " "))
+pub unsafe extern "C" fn convert_game(params: *const c_char) -> *mut c_char {
+    let request = CStr::from_ptr(params).to_string_lossy();
+    let result = std::panic::catch_unwind(|| prepare(&request))
+        .unwrap_or_else(|_| Err("转换中断，请检查应用日志".into()));
+    let reply = match result {
+        Ok(message) => format!("OK {message}"),
+        Err(error) => format!("ERROR 资源转换失败 · {error}"),
+    };
+    CString::new(reply.replace(['\r', '\n', '\0'], " "))
         .unwrap()
         .into_raw()
 }

@@ -2,36 +2,24 @@ import { fileIo as fs, fileShare, fileUri, picker } from '@kit.CoreFileKit';
 import { taskpool } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import launcher from 'liblauncher.so';
-
-interface Plugin {
-  file: string;
-  arch: string;
-}
-
-export interface Game {
-  id: string;
-  title: string;
-  platform: string;
-  unity: string;
-  backend: string;
-  arch: string;
-  build: string;
-  exe: string;
-  dir: string;
-  data: string;
-  managed: number;
-  plugins: Plugin[];
-  plan: string;
-  sourceUri: string;
-}
+import { BusinessError } from '@kit.BasicServicesKit';
+import { conversionParams, Game, matchesPackage, PackageInfo, Player, readPlayers, RuntimePlan } from './RuntimePlan';
 
 export interface Scan {
   games: Game[];
   errors: string[];
 }
 
-export function hasSteamPlugin(game: Game): boolean {
-  return game.plugins.some((p: Plugin) => /(^|[/\\])steam_api(64)?\.dll$/i.test(p.file));
+export function installedPlayers(context: common.UIAbilityContext): Player[] {
+  return readPlayers((path: string): string[] => {
+    try {
+      return context.resourceManager.getRawFileListSync(path);
+    } catch (error) {
+      // ResourceManager also throws for missing/empty rawfile directories.
+      if ((error as BusinessError).code === 9001005) return [];
+      throw error as Error;
+    }
+  });
 }
 
 @Concurrent
@@ -47,39 +35,38 @@ export function loadLibrary(filesDir: string): Game[] {
   return JSON.parse(fs.readTextSync(path)) as Game[];
 }
 
-export async function verifyBuild(game: Game, dir: string): Promise<void> {
+export async function verifyBuild(game: Game, dir: string): Promise<Game> {
   const raw = await taskpool.execute(readLibrary, dir) as string;
   const scan = JSON.parse(raw) as Scan;
-  if (!scan.games.some((item: Game) => item.id === game.id && item.dir === dir && item.exe === game.exe)) {
+  const match = scan.games.find((item: Game) => item.id === game.id && item.dir === dir && item.exe === game.exe);
+  if (!match) {
     throw new Error(scan.errors.join(' · ') || '发行文件已变化，请重新选择目录。');
   }
+  return match;
 }
 
-export async function verifySource(game: Game): Promise<void> {
+export async function verifySource(game: Game): Promise<Game> {
   const policy: fileShare.PolicyInfo = { uri: game.sourceUri, operationMode: fileShare.OperationMode.READ_MODE };
   const persistent = await fileShare.checkPersistentPermission([policy]);
   if (persistent[0]) {
     await fileShare.activatePermission([policy]);
   }
-  await verifyBuild(game, game.dir);
+  const current = await verifyBuild(game, game.dir);
+  current.sourceUri = game.sourceUri;
+  return current;
 }
 
 // The child gets an app-owned snapshot, never a writable path to a game installation.
-export async function prepareManaged(game: Game, cacheDir: string,
-  player?: common.UIAbilityContext): Promise<string> {
+export async function prepareManaged(context: common.UIAbilityContext, plan: RuntimePlan): Promise<string> {
+  const game = plan.game;
+  const player = plan.executionMode === 'bridge' ? plan.player : undefined;
   const managed = game.data + '/Managed';
-  await verifySource(game);
-  const dst = cacheDir + '/' + game.id + (player ? '/Player/Managed' : '/Managed');
+  const dst = context.cacheDir + '/' + game.id + (player ? '/Player/Managed' : '/Managed');
   if (await fs.access(dst)) {
     await fs.rmdir(dst);
   }
   await fs.mkdir(dst, true);
-  const folder = 'players/' + game.unity;
-  const modules: string[] = player ? (await player.resourceManager.getRawFileList(folder))
-    .filter((name: string) => name.endsWith('.dll')) : [];
-  if (player && !modules.includes('UnityEngine.CoreModule.dll')) {
-    throw new Error('缺少 Unity ' + game.unity + ' 的 Android 播放器模块。');
-  }
+  const modules: string[] = player ? player.files.filter((name: string) => name.endsWith('.dll')) : [];
   const files = await fs.listFile(managed);
   for (const name of files) {
     if (name.toLowerCase().endsWith('.dll') && !modules.includes(name)) {
@@ -88,7 +75,7 @@ export async function prepareManaged(game: Game, cacheDir: string,
   }
   if (player) {
     for (const name of modules) {
-      await copyModule(player, folder, dst, name);
+      await copyModule(context, player.folder, dst, name);
     }
   }
   return dst;
@@ -106,16 +93,12 @@ async function copyModule(context: common.UIAbilityContext, folder: string, dst:
   }
 }
 
-export async function prepareEngine(context: common.UIAbilityContext, game: Game): Promise<string> {
-  await verifySource(game);
-  if (!/^6000\.0\.\d+f\d+$/.test(game.unity)) {
-    throw new Error('当前播放器检查只支持 Unity 6000.0 正式版。');
-  }
-  const dir = context.cacheDir + '/' + game.id + '/Player';
+export async function prepareEngine(context: common.UIAbilityContext, plan: RuntimePlan): Promise<string> {
+  const dir = context.cacheDir + '/' + plan.game.id + '/Player';
   if (!(await fs.access(dir))) {
     await fs.mkdir(dir, true);
   }
-  await copyModule(context, 'players/' + game.unity, dir, 'libunity.so');
+  await copyModule(context, plan.player!.folder, dir, 'libunity.so');
   return dir;
 }
 
@@ -162,13 +145,15 @@ export async function stageDesktopData(root: string, game: Game): Promise<void> 
   await fs.rmdir(pending);
 }
 
-export async function stageAssets(context: common.UIAbilityContext, game: Game): Promise<string> {
-  await verifySource(game);
-  if (!/^6000\.0\.\d+f\d+$/.test(game.unity) || game.backend !== 'mono' || !/^[\da-f]{64}$/.test(game.id)) {
-    throw new Error('当前转换只支持 Unity 6000.0 正式版的 Mono 游戏。');
-  }
+export function readPackage(root: string): PackageInfo {
+  return JSON.parse(fs.readTextSync(root + '/Package/android_package.json')) as PackageInfo;
+}
+
+export async function stageAssets(context: common.UIAbilityContext, plan: RuntimePlan): Promise<string> {
+  const game = plan.game;
   const root = context.filesDir + '/builds/' + game.id;
-  const folder = 'players/' + game.unity;
+  const selected = plan.player!;
+  const folder = selected.folder;
   const player = root + '/AndroidPlayer';
   const bcl = player + '/Bcl';
   if (!(await fs.access(bcl + '/mscorlib.dll'))) {
@@ -176,8 +161,7 @@ export async function stageAssets(context: common.UIAbilityContext, game: Game):
       await fs.mkdir(bcl, true);
     }
     const profile = folder + '/Bcl';
-    const names = await context.resourceManager.getRawFileList(profile);
-    for (const name of names) {
+    for (const name of selected.bcl) {
       if (name.endsWith('.dll') && name !== 'mscorlib.dll') {
         await copyModule(context, profile, bcl, name);
       }
@@ -189,18 +173,14 @@ export async function stageAssets(context: common.UIAbilityContext, game: Game):
   if (await fs.access(previous) && !(await fs.access(active))) {
     await fs.rename(previous, active);
   }
-  if (await fs.access(active + '/ready-2.json')) {
-    return root;
+  if (await fs.access(active + '/ready-2.json') && matchesPackage(plan, readPackage(root))) {
+    return conversionParams(plan, root, true);
   }
   const managed = player + '/Variations/il2cpp/Managed';
-  const modules = await context.resourceManager.getRawFileList(folder);
-  if (!modules.includes('unity default resources') || !modules.includes('UnityEngine.CoreModule.dll')) {
-    throw new Error('没有匹配的 Unity 播放器资源。');
-  }
   if (!(await fs.access(managed))) {
     await fs.mkdir(managed, true);
   }
-  for (const name of modules) {
+  for (const name of selected.files) {
     if (name.endsWith('.dll')) {
       await copyModule(context, folder, managed, name);
     }
@@ -212,7 +192,7 @@ export async function stageAssets(context: common.UIAbilityContext, game: Game):
   await copyModule(context, folder, resources, 'unity default resources');
   const meta = await fs.open(player + '/player.json', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
   try {
-    await fs.write(meta.fd, JSON.stringify({ version: game.unity }));
+    await fs.write(meta.fd, JSON.stringify({ version: selected.version }));
   } finally {
     await fs.close(meta);
   }
@@ -235,7 +215,7 @@ export async function stageAssets(context: common.UIAbilityContext, game: Game):
     await fs.mkdir(source + '/MonoBleedingEdge');
     await fs.copyDir(etc, source + '/MonoBleedingEdge');
   }
-  return root;
+  return conversionParams(plan, root, false);
 }
 
 function saveLibrary(filesDir: string, games: Game[]): void {

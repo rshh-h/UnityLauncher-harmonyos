@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs, fileShare, fileUri, hash, picker } from '@kit.CoreFileKit';
-import { Game, verifyBuild, verifySource } from './Library';
+import { verifyBuild } from './Library';
+import { Game } from './RuntimePlan';
 import { parseInstall, SteamInstall } from './SteamManifest';
 
 const STEAM_APPS = 'file://docs/storage/Users/currentUser/Download/com.hmdeck.app/SteamLinuxARM64/library/steamapps';
@@ -52,7 +53,6 @@ async function findInstall(game: Game, root: string): Promise<SteamInstall> {
 }
 
 export async function runSteam(context: common.UIAbilityContext, game: Game): Promise<string> {
-  await verifySource(game);
   const install = await findInstall(game, await steamApps(context));
   // HMDeck EntryAbility dispatches a numeric app id through its installed library.
   // The Steam client still owns the launch, entitlement checks and saves.

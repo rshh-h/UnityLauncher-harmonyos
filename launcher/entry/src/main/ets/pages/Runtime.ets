@@ -1,26 +1,30 @@
 import { childProcessManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import launcher from 'liblauncher.so';
-import { Game, prepareEngine, prepareManaged, stageAssets, stageDesktopData } from './Library';
+import { prepareEngine, prepareManaged, readPackage, stageAssets, stageDesktopData, verifySource } from './Library';
+import { conversionResult, matchesPackage, RuntimePlan } from './RuntimePlan';
+import { runComparison } from './Comparison';
+import { runSteam } from './Steam';
 
-interface PackageInfo {
-  build_id: string;
-  unity_version: string;
+interface RunResult {
+  message: string;
+  session?: string;
 }
 
-export async function launchParams(game: Game, context: common.UIAbilityContext): Promise<string> {
+async function launchParams(plan: RuntimePlan, context: common.UIAbilityContext): Promise<string> {
+  const game = plan.game;
   const root = context.filesDir + '/builds/' + game.id;
-  const pack = JSON.parse(fs.readTextSync(root + '/Package/android_package.json')) as PackageInfo;
-  if (game.unity !== pack.unity_version || !pack.build_id) {
-    throw new Error('播放器与资源包版本不符');
+  const pack = readPackage(root);
+  // Conversion may take minutes. Do not mix newly changed source files with this plan.
+  const current = await verifySource(game);
+  if (current.hasAddressables !== game.hasAddressables || !matchesPackage(plan, pack)) {
+    throw new Error('资源包或发行目录与运行计划不符，请重新准备。');
   }
-  // Keep Unity's normal archive layout unless desktop Addressables needs a filesystem.
-  const desktop = await fs.access(game.data + '/StreamingAssets/aa/settings.json');
-  if (desktop) await stageDesktopData(root, game);
-  const dir = await prepareEngine(context, game);
+  if (plan.assetLayout === 'desktop') await stageDesktopData(root, game);
+  const dir = await prepareEngine(context, plan);
   const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
   fs.closeSync(log);
-  return [dir, root, game.unity, pack.build_id, desktop ? 'desktop' : 'archives'].join('\n');
+  return [dir, root, game.unity, pack.build_id, plan.assetLayout].join('\n');
 }
 
 export function sessionResult(params: string): string {
@@ -34,14 +38,15 @@ export function sessionResult(params: string): string {
   return last.startsWith('END ') ? last.substring(4) : '游戏进程已结束 · ' + last.slice(0, 110);
 }
 
-export async function checkRuntime(game: Game, context: common.UIAbilityContext,
-  mode: 'mono' | 'bridge' | 'player' | 'assets', progress: (line: string) => void): Promise<string> {
-  if (game.backend !== 'mono' || !game.unity.startsWith('6000.0.')) {
-    return '当前可用的 Mono 运行库仅匹配 Unity 6000.0 系列。';
-  }
-  const location = mode === 'assets' ? await stageAssets(context, game) :
-    mode === 'player' ? await prepareEngine(context, game) :
-    await prepareManaged(game, context.cacheDir, mode === 'bridge' ? context : undefined);
+export async function runPlan(plan: RuntimePlan, context: common.UIAbilityContext,
+  progress: (line: string) => void): Promise<RunResult> {
+  const game = plan.game;
+  const mode = plan.executionMode === 'native' ? 'assets' : plan.executionMode;
+  if (!mode) throw new Error('未选择运行方式。');
+  if (mode === 'steam') return { message: await runSteam(context, game) };
+  if (mode === 'wine') return { message: await runComparison(context, game) };
+  const location = mode === 'assets' ? await stageAssets(context, plan) :
+    mode === 'player' ? await prepareEngine(context, plan) : await prepareManaged(context, plan);
   const path = context.cacheDir + '/' + mode + '-' + game.id + '.log';
   const entry = mode === 'assets' ? 'libconverter.so:PrepareGame' :
     mode === 'player' ? 'libplayer.so:CheckPlayer' : 'libsession.so:TestRuntime';
@@ -62,14 +67,17 @@ export async function checkRuntime(game: Game, context: common.UIAbilityContext,
     const lines = fs.readTextSync(path).trim().split('\n');
     last = lines[lines.length - 1] || last;
     if (last.startsWith('END ')) {
-      return last.substring(4);
+      const reply = last.substring(4);
+      const message = mode === 'assets' ? conversionResult(reply) : reply;
+      if (plan.executionMode === 'native') return { message, session: await launchParams(plan, context) };
+      return { message };
     }
     if (!running) {
-      return '子进程意外退出 · ' + last.slice(0, 120);
+      return { message: '子进程意外退出 · ' + last.slice(0, 120) };
     }
     if (longJob) {
       progress('正在准备资源  ' + (i + 1) + ' 秒 · ' + last.slice(0, 120));
     }
   }
-  return '等待超时 · ' + last;
+  return { message: '等待超时 · ' + last };
 }

@@ -3,10 +3,9 @@ import { display, LengthMetrics, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import launcher from 'liblauncher.so';
 import { common } from '@kit.AbilityKit';
-import { Game, hasSteamPlugin, loadLibrary, importFolder } from './Library';
-import { checkRuntime, launchParams, sessionResult } from './Runtime';
-import { runComparison } from './Comparison';
-import { runSteam } from './Steam';
+import { importFolder, installedPlayers, loadLibrary, verifySource } from './Library';
+import { runPlan, sessionResult } from './Runtime';
+import { createRuntimePlan, describePlan, Game, Player, RuntimeAction, RuntimePlan } from './RuntimePlan';
 import { GameInput } from './GameInput';
 
 class GameSurface extends XComponentController {
@@ -33,7 +32,8 @@ class GameSurface extends XComponentController {
 @Component
 struct Index {
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
-  @State private games: Game[] = [];
+  private players: Player[] = [];
+  @State private plans: RuntimePlan[] = [];
   @State private scanning: boolean = false;
   @State private testing: boolean = false;
   @State private testedId: string = '';
@@ -58,17 +58,22 @@ struct Index {
   aboutToAppear(): void {
     this.surface.ready = (id: string, rect: SurfaceRect) => this.startWindow(id, rect);
     this.checkNative();
-    this.games = loadLibrary(this.context.filesDir);
+    this.players = installedPlayers(this.context);
+    this.updateLibrary(loadLibrary(this.context.filesDir));
+  }
+
+  private updateLibrary(games: Game[]): void {
+    this.plans = games.map((game: Game) => createRuntimePlan(game, this.players));
   }
 
   private async selectFolder(): Promise<void> {
     this.scanning = true;
     this.message = '';
     try {
-      const result = await importFolder(this.context, this.games);
-      this.games = result.games;
+      const result = await importFolder(this.context, this.plans.map((plan: RuntimePlan) => plan.game));
+      this.updateLibrary(result.games);
       this.message = result.errors.join('\n');
-      hilog.info(0, 'Launcher', 'Library count %{public}d', this.games.length);
+      hilog.info(0, 'Launcher', 'Library count %{public}d', this.plans.length);
     } catch (e) {
       this.message = '读取失败 · ' + (e as Error).message;
       hilog.error(0, 'Launcher', 'Import failed %{public}s', JSON.stringify(e));
@@ -77,18 +82,22 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game, mode: 'mono' | 'bridge' | 'player' | 'assets' | 'wine' | 'native',
-    fullscreen: boolean = false): Promise<void> {
-    const comparison = mode === 'wine';
+  private async testGame(game: Game, mode: RuntimeAction, fullscreen: boolean = false): Promise<void> {
     this.testedId = game.id;
     this.testing = true;
-    this.result = comparison || mode === 'assets' ? '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
+    this.result = mode === 'steam' ? '正在核对 Steam 安装。首次使用请选择 HMDeck 的 steamapps 目录，仅需读取权限。' :
+      mode === 'wine' || mode === 'assets' || mode === 'native' ?
+        '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
-      this.result = mode === 'wine' ? await runComparison(this.context, game) :
-        await checkRuntime(game, this.context, mode === 'native' ? 'assets' : mode,
-          (line: string) => { this.result = line; });
-      if (mode === 'native' && this.result.startsWith('通过')) {
-        this.session = await launchParams(game, this.context);
+      const current = await verifySource(game);
+      const plan = createRuntimePlan(current, this.players, mode);
+      if (game.hasAddressables !== current.hasAddressables) {
+        this.updateLibrary(this.plans.map((item: RuntimePlan) => item.game.id === game.id ? current : item.game));
+      }
+      const outcome = await runPlan(plan, this.context, (line: string) => { this.result = line; });
+      this.result = outcome.message;
+      if (outcome.session) {
+        this.session = outcome.session;
         if (fullscreen) {
           const win = await window.getLastWindow(this.context);
           // The first surface can still have its old size during maximize().
@@ -102,25 +111,12 @@ struct Index {
           this.preferredHz = modes.length ? modes[modes.length - 1] : screen.refreshRate;
         }
         this.fullscreen = fullscreen;
-        this.gameTitle = game.title;
+        this.gameTitle = current.title;
       }
     } catch (error) {
-      this.result = (comparison ? '对照启动失败 · ' : '运行检查失败 · ') + (error as Error).message;
+      const prefix = mode === 'steam' ? 'Steam 启动失败' : mode === 'wine' ? '对照启动失败' : '运行检查失败';
+      this.result = prefix + ' · ' + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
-    } finally {
-      this.testing = false;
-    }
-  }
-
-  private async launchSteam(game: Game): Promise<void> {
-    this.testedId = game.id;
-    this.testing = true;
-    this.result = '正在核对 Steam 安装。首次使用请选择 HMDeck 的 steamapps 目录，仅需读取权限。';
-    try {
-      this.result = await runSteam(this.context, game);
-      hilog.info(0, 'Launcher', '%{public}s', this.result);
-    } catch (error) {
-      this.result = 'Steam 启动失败 · ' + (error as Error).message;
     } finally {
       this.testing = false;
     }
@@ -292,7 +288,7 @@ struct Index {
         .width('100%')
 
         Row({ space: 12 }) {
-          Text('游戏库  ' + this.games.length)
+          Text('游戏库  ' + this.plans.length)
             .fontSize(21).fontWeight(FontWeight.Bold).fontColor('#EDF5FF').layoutWeight(1)
           Button(this.scanning ? '正在读取…' : '选择游戏目录')
             .id('import-folder')
@@ -302,78 +298,85 @@ struct Index {
         }.width('100%')
         if (this.message.length > 0) {
           Text(this.message).width('100%').fontColor('#FFAB8E').fontSize(15)
-        } else if (this.games.length === 0) {
+        } else if (this.plans.length === 0) {
           Text('选择 Windows 版游戏文件夹，或包含多个游戏的上级目录。仅检查文件，不修改原件。')
             .width('100%').lineHeight(24).fontColor('#A8BDD2')
         }
-        ForEach(this.games, (game: Game) => {
+        ForEach(this.plans, (plan: RuntimePlan) => {
           Column({ space: 10 }) {
-            Text(game.title).fontWeight(FontWeight.Bold).fontSize(21).fontColor('#F3F8FF')
-            Text('Unity ' + game.unity + '  ·  ' + game.backend + '  ·  ' + game.platform + ' ' + game.arch)
+            Text(plan.game.title).fontWeight(FontWeight.Bold).fontSize(21).fontColor('#F3F8FF')
+            Text('Unity ' + plan.game.unity + '  ·  ' + plan.game.backend + '  ·  ' + plan.game.platform + ' ' + plan.game.arch)
               .fontColor('#50E3C2').fontSize(16)
-            Text(game.exe + '  ·  ' + game.managed + ' 个程序集  ·  ' + game.plugins.length + ' 个原生插件')
+            Text(plan.game.exe + '  ·  ' + plan.game.managed + ' 个程序集  ·  ' + plan.game.plugins.length + ' 个原生插件')
               .fontColor('#C1CFDD').fontSize(14)
-            Text('构建标识  ' + (game.build || game.id.substring(0, 16)))
+            Text('构建标识  ' + (plan.game.build || plan.game.id.substring(0, 16)))
               .fontSize(13).fontColor('#A8BDD2')
-            Text(game.plan).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
+            Text(describePlan(plan)).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
             Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(8) } }) {
-              if (game.backend === 'mono') {
+              if (plan.actions.includes('native')) {
                 Button('原生启动')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
-                  .onClick(() => this.testGame(game, 'native'))
+                  .onClick(() => this.testGame(plan.game, 'native'))
                 Button('全屏启动 · 50%')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(game, 'native', true))
+                  .onClick(() => this.testGame(plan.game, 'native', true))
               }
-              if (hasSteamPlugin(game)) {
+              if (plan.actions.includes('steam')) {
                 Button('Steam 启动')
-                  .id('launch-steam-' + game.id)
+                  .id('launch-steam-' + plan.game.id)
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.launchSteam(game))
+                  .onClick(() => this.testGame(plan.game, 'steam'))
                 Button('打开 HMDeck')
-                  .id('steam-' + game.id)
+                  .id('steam-' + plan.game.id)
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.openSteamLibrary(game))
+                  .onClick(() => this.openSteamLibrary(plan.game))
               }
-              if (game.backend === 'mono') {
+              if (plan.actions.includes('mono')) {
                 Button('检查 Mono')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(game, 'mono'))
+                  .onClick(() => this.testGame(plan.game, 'mono'))
+              }
+              if (plan.actions.includes('bridge')) {
                 Button('检查 Unity 接口')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(game, 'bridge'))
+                  .onClick(() => this.testGame(plan.game, 'bridge'))
+              }
+              if (plan.actions.includes('player')) {
                 Button('加载播放器')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(game, 'player'))
+                  .onClick(() => this.testGame(plan.game, 'player'))
+              }
+              if (plan.actions.includes('assets')) {
                 Button('准备游戏资源')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
-                  .onClick(() => this.testGame(game, 'assets'))
+                  .onClick(() => this.testGame(plan.game, 'assets'))
               }
-              if (game.platform === 'Windows' && game.arch === 'x86_64') {
+              if (plan.actions.includes('wine')) {
                 Button('WineHua 对照运行')
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
-                  .onClick(() => this.testGame(game, 'wine'))
+                  .onClick(() => this.testGame(plan.game, 'wine'))
               }
             }
             Text('全屏启动时，原生渲染宽高各减半。转换和 WineHua 副本需要额外存储空间。')
               .fontSize(13).fontColor('#A8BDD2')
-            if (this.testedId === game.id) {
+            if (this.testedId === plan.game.id) {
               Text(this.result).fontSize(14).lineHeight(21)
                 .fontColor(this.result.startsWith('通过') ? '#50E3C2' : '#FFCC9B')
             }
           }
           .alignItems(HorizontalAlign.Start)
           .width('100%').padding(22).borderRadius(18).backgroundColor('#132336')
-        }, (item: Game) => item.id)
+        }, (item: RuntimePlan) => JSON.stringify([item.game.id, item.game.data, item.game.exe, item.game.sourceUri,
+          item.game.hasAddressables]))
 
         Column() {
           Row({ space: 10 }) {
