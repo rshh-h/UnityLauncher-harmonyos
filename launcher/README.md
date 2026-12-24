@@ -48,7 +48,9 @@ done
 python3 tools/stage-player.py 2017.4.40f1 .local/engine-2017.4.40f1 --mono-profile .local/engine-6000.0.61f1/unityjit-linux
 ```
 
-带旧版 CSteamworks 的样本可单独点「原生离线启动」。只有本次子进程向游戏报告 Steam 服务不可用，不会登录或同步存档。常规「原生启动」和「全屏启动 · 50%」保持原行为。原生进度位于启动器构建目录下的 `User/files`。真机结果和限制见[《茶杯头》记录](../docs/03-windows.md#真机验证-茶杯头)。
+## 原生离线启动
+
+带 CSteamworks、steam_api 或 steam_api64 的 Mono 游戏可点「原生离线启动」。只有本次子进程向游戏报告 Steam 服务不可用，不会登录、读取或同步云存档。是否继续运行和保存进度由游戏决定。常规「原生启动」和「全屏启动 · 50%」保持原行为。原生进度位于启动器构建目录下的 `User/files`。真机结果和限制见[《茶杯头》记录](../docs/03-windows.md#真机验证-茶杯头)。
 
 ## Steam 游戏入口
 

@@ -29,6 +29,7 @@ add_library(player SHARED
     ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c
     ${R}/host/mono64.c ${R}/host/framerate.c ${R}/host/plugstubs.c
     ${CMAKE_CURRENT_LIST_DIR}/player_session.c
+    ${R}/host/steamstub.c
     ${CMAKE_CURRENT_LIST_DIR}/guest_tls.c
     ${CMAKE_CURRENT_LIST_DIR}/guest_tls.S
     ${T}/loader/so_loader.c ${T}/loader/hybris_compat.c

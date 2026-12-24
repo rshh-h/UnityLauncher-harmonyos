@@ -164,7 +164,7 @@ index b6437fc..3380762 100644
    const plan: RuntimePlan = {
      game, player, actions, executionMode, missingFeatures: missing, graphicsApi: 'GLES3',
 @@ -114,7 +119,7 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
-     if (executionMode === 'offline') throw new Error('原生离线启动需要可用的播放器和旧版 CSteamworks 插件。');
+     if (executionMode === 'offline') throw new Error('原生离线启动需要可用的播放器和 Steam 插件。');
      throw new Error(describePlan(plan));
    }
 -  if ((executionMode === 'native' || executionMode === 'offline' || executionMode === 'assets') &&

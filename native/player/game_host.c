@@ -19,6 +19,7 @@
 #include "unityplayer.h"
 #include "mono64.h"
 #include "framerate.h"
+#include "steamstub.h"
 #include "guest_api.h"
 
 const char *link_player(const char *dir, so_module **module, up_onload_fn *onload);
@@ -243,7 +244,12 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         // Explicit per-session choice. Init fails and client accessors return NULL.
         so_register_fake_lib("CSteamworks", plugstub_csteamworks);
         so_register_fake_lib("libCSteamworks.so", plugstub_csteamworks);
-        fprintf(stderr, "CSteamworks: offline requested, no Steam session\n");
+        const so_shim *api = steamstub_table();
+        so_register_fake_lib("steam_api", api);
+        so_register_fake_lib("libsteam_api.so", api);
+        so_register_fake_lib("steam_api64", api);
+        so_register_fake_lib("libsteam_api64.so", api);
+        fprintf(stderr, "Steamworks: offline requested, no Steam session\n");
     }
     egl_glue_set_swap_hook(before_swap, NULL);
     egl_glue_set_swap_done_hook(swapped, NULL);

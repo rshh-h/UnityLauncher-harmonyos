@@ -65,7 +65,7 @@ function nativeRequirements(game: Game, player: Player | undefined, actions: Run
   }
   const target = playerVersion(game.unity);
   const migrate = target !== game.unity;
-  if (!migrate && !/^6000\.0\.\d+f\d+$/.test(game.unity)) {
+  if (!migrate && !/^(2019\.4|2021\.3|2022\.3|6000\.0)\.\d+f\d+$/.test(game.unity)) {
     return ['当前尚未适配 Unity ' + game.unity + ' 的 Mono 运行环境'];
   }
 
@@ -82,7 +82,9 @@ function nativeRequirements(game: Game, player: Player | undefined, actions: Run
   else missing.push('libunity.so');
   if (!missing.length) {
     actions.push('native');
-    if (game.plugins.some((p: Plugin) => /(^|[/\\])CSteamworks\.dll$/i.test(p.file))) actions.push('offline');
+    if (actions.includes('steam') || game.plugins.some((p: Plugin) => /(^|[/\\])CSteamworks\.dll$/i.test(p.file))) {
+      actions.push('offline');
+    }
   }
   return missing;
 }
@@ -111,7 +113,7 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
   if (executionMode && !actions.includes(executionMode)) {
     if (executionMode === 'steam') throw new Error('当前发行目录未检测到 Windows Steam 插件。');
     if (executionMode === 'wine') throw new Error('对照运行需要有效的 Windows x64 主程序。');
-    if (executionMode === 'offline') throw new Error('原生离线启动需要可用的播放器和旧版 CSteamworks 插件。');
+    if (executionMode === 'offline') throw new Error('原生离线启动需要可用的播放器和 Steam 插件。');
     throw new Error(describePlan(plan));
   }
   if ((executionMode === 'native' || executionMode === 'offline' || executionMode === 'assets') &&

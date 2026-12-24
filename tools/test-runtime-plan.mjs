@@ -72,7 +72,7 @@ test('只为指定旧版本组合迁移桌面资源，复用时同时核对源�
   assert.equal(plan.player, target);
   assert.equal(plan.assetLayout, 'desktop');
   assert.match(describePlan(plan), /2017\.4\.40f1/);
-  assert.deepEqual(plan.actions, ['steam', 'wine', 'assets', 'player', 'native']);
+  assert.deepEqual(plan.actions, ['steam', 'wine', 'assets', 'player', 'native', 'offline']);
   const params = JSON.parse(conversionParams(plan, '/example', false));
   assert.equal(params.unityVersion, source.unity);
   assert.equal(params.playerVersion, target.version);
@@ -85,17 +85,30 @@ test('只为指定旧版本组合迁移桌面资源，复用时同时核对源�
   assert.throws(() => createRuntimePlan({ ...source, unity: '2017.4.8f1' }, list, 'native'), /不可用/);
 });
 
-test('仅显式选择旧版 CSteamworks 的离线入口，常规原生启动保持独立', () => {
+test('离线会话只在显式选择时启用，兼容旧版 CSteamworks 和两种 Steam API', () => {
   const source = { ...a, plugins: [{ file: 'x86_64\\CSteamworks.dll', arch: 'x86_64' }] };
   assert.equal(createRuntimePlan(source, players).executionMode, undefined);
   for (const mode of ['native', 'offline', 'native']) {
     assert.equal(createRuntimePlan(source, players, mode).executionMode, mode);
   }
-  assert.throws(() => createRuntimePlan(a, players, 'offline'), /CSteamworks/);
+  assert.equal(createRuntimePlan(a, players, 'offline').executionMode, 'offline');
   assert.throws(() => createRuntimePlan(source, [], 'offline'), /播放器/);
   assert.throws(() => createRuntimePlan({ ...source, plugins: [{ file: 'NotCSteamworks.dll' }] },
-    players, 'offline'), /CSteamworks/);
+    players, 'offline'), /Steam/);
   assert.throws(() => createRuntimePlan({ ...source, hasAssetBundles: undefined }, players, 'offline'), /布局/);
+});
+
+test('四条 Mono 分支按完整版本匹配，32 位桌面入口也可用 ARM64 播放器', () => {
+  const versions = ['2019.4.29f1', '2021.3.5f1', '2022.3.4f1', '6000.0.85f2'];
+  const installed = versions.map(version => ({ ...players[0], version, folder: 'players/' + version }));
+  for (const unity of versions) {
+    const game = { ...a, unity, arch: 'x86', plugins: [{ file: 'x86/steam_api.dll', arch: 'x86' }] };
+    const plan = createRuntimePlan(game, installed, 'offline');
+    assert.equal(plan.player.version, unity);
+    assert.ok(plan.actions.includes('native') && !plan.actions.includes('wine'));
+    assert.throws(() => createRuntimePlan(game, players, 'native'), /缺少/);
+    assert.throws(() => createRuntimePlan({ ...game, backend: 'il2cpp' }, installed, 'native'), /IL2CPP/);
+  }
 });
 
 test('缺组件时仅禁用依赖它的操作', () => {
@@ -115,7 +128,7 @@ test('缺组件时仅禁用依赖它的操作', () => {
 });
 
 test('非 Mono、非正式版、无效构建或平台无法进入原生路径', () => {
-  for (const patch of [{ backend: 'il2cpp' }, { unity: '6000.0.61b1' }, { unity: '2022.3.1f1' },
+  for (const patch of [{ backend: 'il2cpp' }, { unity: '6000.0.61b1' }, { unity: '2022.2.1f1' },
     { unity: '6000.0.61f1-extra' }, { platform: 'Linux' }, { id: '../User' }]) {
     const game = { ...a, ...patch };
     assert.throws(() => createRuntimePlan(game, players, 'native'), /不可用/);
