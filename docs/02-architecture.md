@@ -61,10 +61,10 @@
 
 | 路线 | 利益与成本 | 决定是否继续的证据 |
 | --- | --- | --- |
-| 优先研究匹配版本的 Unity Android ARM64 播放器，参考 [PortMaster](https://github.com/wild1walker/portmaster-unity/blob/main/docs/mono-arm64.md) | 接近原游戏的序列化布局，CPU 可使用 ARM64 指令。需适配 Android 的库依赖、JNI、图形窗口和生命周期，还要对接合适的 Mono | 在允许的签名与分发条件下取得匹配播放器，验证依赖能加载、硬件绘制首帧、真实脚本调用和键鼠反馈 |
-| 备选 · 团结引擎鸿蒙播放器 | [官方提供嵌入方式](https://docs.unity.cn/cn/tuanjiemanual/Manual/openharmony-used-as-a-library.html)，平台接入工作较少。仍需验证 Unity 6 成品的资源布局和脚本绑定，官方还列出实例重建限制 | 直接用同一份 Windows 样本验证场景、材质、脚本和退出重开。只有自建示例能跑，仍保留为候选 |
+| 主线 · 匹配版本的 Unity Android ARM64 播放器，参考 [PortMaster](https://github.com/wild1walker/portmaster-unity/blob/main/docs/mono-arm64.md) | 接近原游戏的序列化布局，CPU 可使用 ARM64 指令。需适配 Android 的库依赖、JNI、图形窗口和生命周期，还要对接合适的 Mono | 在允许的签名与分发条件下取得匹配播放器，验证依赖能加载、硬件绘制首帧、真实脚本调用和键鼠反馈 |
+| 实验记录 · 团结引擎鸿蒙播放器 | [1.11.3 真机实验](03-windows.md#真机验证-团结引擎鸿蒙播放器)已接上 Mono。两款 Unity 6 样本均在读取启动设置时退出，另有 11、26 个方法引用解析失败 | 仅保留实验结果，已移除实验代码 |
 
-优先级依据是玩家只有 PC 成品这一条件。两条路线都要核对引擎使用和分发条件。ARM64 播放器配系统接口适配层仍有跨平台成本，不能称为全栈鸿蒙原生。若两条都可用，再按同场景慢帧和维护成本选定。
+玩家只有 PC 成品，选择与原游戏匹配的 Android ARM64 播放器可以减少资源格式和脚本接口的版本差异。仍需适配鸿蒙系统接口，核对引擎使用和分发条件。
 
 **图形格式**　当前按[上游转换流程](https://github.com/wild1walker/portmaster-unity/blob/main/docs/shaders.md)将可用的 GLCore、Direct3D 11 着色器转为 GLES。遇到计算着色器或其他格式要单列缺口。Vulkan 是否更好取决于可用着色器、驱动与画面正确性，不预设性能优势。
 
@@ -105,7 +105,7 @@ Windows 成品中的两个文件都可能以 `.dll` 结尾，内容却完全不�
 
 - **鸿蒙 PC 和签名。** [HSL 的设备记录](https://github.com/cocolinfff/HSL/blob/master/docs/device-matrix.md)提供了部分 MateBook 上的可执行内存或游戏运行证据。该项目使用 Godot 与 CoreCLR。本项目已在目标 PC 上[独立验证 Mono](03-windows.md#真机验证-mono-子进程)。
 - **引擎和系统。** [PortMaster 的 Mono 桥接](https://github.com/wild1walker/portmaster-unity/blob/main/docs/mono-arm64.md)在 ARM Linux 上对接 Unity Android 播放器。要单独验证鸿蒙上的库依赖、窗口、硬件渲染、音频和键鼠。能在 Linux 运行只证明了上游组合。
-- **资源和版本。** 先检查[上游 Rust 工具](https://github.com/wild1walker/portmaster-unity/tree/main/setup-rs)的识别、资源读写、纹理与着色器功能。[上游数据格式文档](https://github.com/wild1walker/portmaster-unity/blob/main/docs/android-data.md)记录了播放器的版本与布局限制。团结引擎可作为[鸿蒙项目导出候选](https://docs.unity.cn/cn/tuanjiemanual/Manual/openharmony-sdksetup.html)，仍须证明它能读入样本发行数据。
+- **资源和版本。** 先检查[上游 Rust 工具](https://github.com/wild1walker/portmaster-unity/tree/main/setup-rs)的识别、资源读写、纹理与着色器功能。[上游数据格式文档](https://github.com/wild1walker/portmaster-unity/blob/main/docs/android-data.md)记录了播放器的版本与布局限制。
 
 ## 交付和回退
 

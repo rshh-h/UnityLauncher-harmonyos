@@ -1,0 +1,360 @@
+{
+  "date": "2026-12-24",
+  "device": "MOR-M2",
+  "os": "OpenHarmony-7.0.0.130",
+  "arch": "aarch64",
+  "launcher": "0.1.0 debug",
+  "launcherSource": "85fb3e5",
+  "launcherHapSha256": "ec5ce5f6f42fd3d56f68aaa3711ad26376e9e74ac647ef58fe4f81960f4a4ac8",
+  "player": "Tuanjie 1.11.3 2022.3.62t20 cb1d03ff0a43 arm64-v8a Release",
+  "buildSupportMd5": "d0a3f3fb367032db370c2d1abd061707",
+  "playerInputSha256": "35bbe1b6dda24c1beb963380573d2bbaa4e60c418bd8979fcb0a6dc191b856b7",
+  "harSha256": "898d3f6fd69fa41d09852769a0909ed1c38a7670c4fb2e6400160be660b77ceb",
+  "probeHapSha256": "a9d44687e4f76033fcad765d446c458ae710aa3cd13a56df5ad843943e5d222b",
+  "probeLoad": [
+    "pid=31088 dlopen libtuanjie.so RTLD_NOW",
+    "dlopen OK",
+    "[mono64] Mono runtime libmonoboehm-2.0.so",
+    "END dlopen OK, bridge names=234 missing=0"
+  ],
+  "equalBeforeAfter": {
+    "selectedWindowsFiles": 437,
+    "userFiles": 780,
+    "libraryAndBuildFiles": 5
+  },
+  "samples": [
+    {
+      "sample": "A",
+      "version": "6000.0.61f1",
+      "assemblySha256": "e9048ef6a633970f735e01ec166d3959f610eaea7a88d827d48d67b1e5fb87bd",
+      "probes": [
+        {
+          "version": "6000.0.61f1",
+          "pid": 31056,
+          "coreSha256": "4cfe70da33508fc85098cc33e64b778deffc3a00050da2d0031b227652fed8aa",
+          "trace": [
+            "Vector3.Dot = 32",
+            "direct types=236 missing=0 methods=1326 missing=0"
+          ]
+        },
+        {
+          "version": "2022.3.62t20",
+          "pid": 31066,
+          "coreSha256": "44a2561e82bf458988279fe6d0d46769ebfca0e22e568d052db7a17bb4e21b79",
+          "trace": [
+            "Vector3.Dot = 32",
+            "missing type UnityEngine.PhysicsModule UnityEngine.PhysicsMaterial",
+            "direct types=236 missing=1 methods=1326 missing=11"
+          ]
+        }
+      ],
+      "startup": [
+        {
+          "input": "Windows",
+          "pid": 45519,
+          "time": "11:37:41.478",
+          "debugHapSha256": "90c93eddb42c826f0386f5f5e75ca09be8bcd7a6ccee4f2780f0a66e29efd47e",
+          "packagedPlayerSha256": "ca7479842da0d15bab4e72755a51e8c9f562684ddbe56dec9da062985c30a049",
+          "settingsSha256": "0e9a971c59c072a2ddd5bede0b64964f512bde9596c3583d23e4881bde35d7f8",
+          "platform": 19,
+          "assembliesLoaded": 131,
+          "internalCallsRegistered": 11178,
+          "engineLog": [
+            "The file can not be loaded because it was created for another build target that is not compatible with this platform.",
+            "File's Build target is: 19",
+            "Unknown error occurred while loading 'rawfile/Data/globalgamemanagers'.",
+            "Unable to initialize the Tuanjie Engine."
+          ],
+          "signal": 6
+        },
+        {
+          "input": "platformOnly",
+          "pid": 46698,
+          "time": "11:38:29.755",
+          "debugHapSha256": "da7431e78419a32b9dfc45bad664089c7c2d261006e9158e297531a41b36edb7",
+          "packagedPlayerSha256": "ca7479842da0d15bab4e72755a51e8c9f562684ddbe56dec9da062985c30a049",
+          "settingsSha256": "f2639181fce71fcabfb34abf1f583587638a477b551982b73c4bb7aa9b4c52d8",
+          "platform": 48,
+          "assembliesLoaded": 131,
+          "internalCallsRegistered": 11178,
+          "engineLog": [
+            "Invalid serialized file version. File: \"rawfile/Data/globalgamemanagers\". Expected version: 2022.3.62t20. Actual version: 6000.0.61f1.",
+            "Unknown error occurred while loading 'rawfile/Data/globalgamemanagers'.",
+            "Unable to initialize the Tuanjie Engine."
+          ],
+          "signal": 6
+        }
+      ],
+      "staticIL": {
+        "summary": "callers=191 sites=410 targets=11/11",
+        "columns": [
+          "MemberRef",
+          "sites",
+          "method"
+        ],
+        "unresolved": [
+          [
+            "0a0000a1",
+            3,
+            "UnityEngine.MonoBehaviour::get_didAwake"
+          ],
+          [
+            "0a00016c",
+            192,
+            "UnityEngine.Rigidbody2D::get_linearVelocity"
+          ],
+          [
+            "0a000173",
+            201,
+            "UnityEngine.Rigidbody2D::set_linearVelocity"
+          ],
+          [
+            "0a0005bc",
+            2,
+            "UnityEngine.MonoBehaviour::get_didStart"
+          ],
+          [
+            "0a000798",
+            1,
+            "UnityEngine.Collider2D::Overlap"
+          ],
+          [
+            "0a00079d",
+            1,
+            "UnityEngine.Rigidbody2D::set_linearVelocityX"
+          ],
+          [
+            "0a00079e",
+            1,
+            "UnityEngine.Rigidbody2D::set_linearVelocityY"
+          ],
+          [
+            "0a000f31",
+            3,
+            "UnityEngine.Collider::get_material"
+          ],
+          [
+            "0a000f51",
+            4,
+            "UnityEngine.Rigidbody::get_linearVelocity"
+          ],
+          [
+            "0a000feb",
+            1,
+            "UnityEngine.Rigidbody::set_linearDamping"
+          ],
+          [
+            "0a001014",
+            1,
+            "UnityEngine.Rigidbody::set_linearVelocity"
+          ]
+        ]
+      }
+    },
+    {
+      "sample": "B",
+      "version": "6000.0.83f1",
+      "assemblySha256": "5c107235aee18067d0f2285f7a41d04e613aea5d75db8b87a553b5e4dff275a9",
+      "probes": [
+        {
+          "version": "6000.0.83f1",
+          "pid": 31075,
+          "coreSha256": "bde8ea2ecd2b22e4b19037ebeb91f32d922ad19678eddf5c31dc8bc79be292a7",
+          "trace": [
+            "Vector3.Dot = 32",
+            "direct types=433 missing=0 methods=2283 missing=0"
+          ]
+        },
+        {
+          "version": "2022.3.62t20",
+          "pid": 31082,
+          "coreSha256": "44a2561e82bf458988279fe6d0d46769ebfca0e22e568d052db7a17bb4e21b79",
+          "trace": [
+            "Vector3.Dot = 32",
+            "missing type UnityEngine.PhysicsModule UnityEngine.PhysicsMaterial",
+            "missing type UnityEngine.PhysicsModule UnityEngine.PhysicsMaterialCombine",
+            "missing type UnityEngine.CoreModule UnityEngine.Awaitable",
+            "direct types=433 missing=3 methods=2283 missing=26"
+          ]
+        }
+      ],
+      "startup": [
+        {
+          "input": "Windows",
+          "pid": 45987,
+          "time": "11:38:01.619",
+          "debugHapSha256": "ea0fa5c892163e385a48bdfc5e4d495a4d11e248d4b634217bc8fe47158934a3",
+          "packagedPlayerSha256": "ca7479842da0d15bab4e72755a51e8c9f562684ddbe56dec9da062985c30a049",
+          "settingsSha256": "78c11bb8f23a74c111837271b9674dbbbf9b962e1061030c886dae51e77b7110",
+          "platform": 19,
+          "assembliesLoaded": 283,
+          "internalCallsRegistered": 11178,
+          "engineLog": [
+            "The file can not be loaded because it was created for another build target that is not compatible with this platform.",
+            "File's Build target is: 19",
+            "Unknown error occurred while loading 'rawfile/Data/globalgamemanagers'.",
+            "Unable to initialize the Tuanjie Engine."
+          ],
+          "signal": 6
+        },
+        {
+          "input": "platformOnly",
+          "pid": 47082,
+          "time": "11:38:50.046",
+          "debugHapSha256": "92be2d824e1979d1c6d5bc889a0a8f07d9f6e38852d9799b3e2247ba6d51b290",
+          "packagedPlayerSha256": "ca7479842da0d15bab4e72755a51e8c9f562684ddbe56dec9da062985c30a049",
+          "settingsSha256": "3f51593715f9afca379b3b45574c2fc643b78c5c9357144766a02ec70909f6ee",
+          "platform": 48,
+          "assembliesLoaded": 283,
+          "internalCallsRegistered": 11178,
+          "engineLog": [
+            "Invalid serialized file version. File: \"rawfile/Data/globalgamemanagers\". Expected version: 2022.3.62t20. Actual version: 6000.0.83f1.",
+            "Unknown error occurred while loading 'rawfile/Data/globalgamemanagers'.",
+            "Unable to initialize the Tuanjie Engine."
+          ],
+          "signal": 6
+        }
+      ],
+      "staticIL": {
+        "summary": "callers=292 sites=408 targets=25/26",
+        "columns": [
+          "MemberRef",
+          "sites",
+          "method"
+        ],
+        "unresolved": [
+          [
+            "0a000294",
+            1,
+            "UnityEngine.Collider::set_material"
+          ],
+          [
+            "0a000350",
+            164,
+            "UnityEngine.Rigidbody2D::set_linearVelocity"
+          ],
+          [
+            "0a000601",
+            5,
+            "UnityEngine.Rigidbody2D::get_angularDamping"
+          ],
+          [
+            "0a000602",
+            11,
+            "UnityEngine.Rigidbody2D::set_angularDamping"
+          ],
+          [
+            "0a00086d",
+            73,
+            "UnityEngine.Rigidbody2D::get_linearVelocity"
+          ],
+          [
+            "0a000d84",
+            46,
+            "UnityEngine.Rigidbody::set_linearVelocity"
+          ],
+          [
+            "0a000d8c",
+            25,
+            "UnityEngine.Rigidbody::get_linearVelocity"
+          ],
+          [
+            "0a0011bd",
+            5,
+            "UnityEngine.Rigidbody2D::get_linearDamping"
+          ],
+          [
+            "0a0011be",
+            14,
+            "UnityEngine.Rigidbody2D::set_linearDamping"
+          ],
+          [
+            "0a0011dc",
+            7,
+            "UnityEngine.Collider2D::Overlap"
+          ],
+          [
+            "0a002ddf",
+            10,
+            "UnityEngine.Collider2D::Overlap"
+          ],
+          [
+            "0a0033f1",
+            3,
+            "UnityEngine.Rendering.FilteringSettings::.ctor"
+          ],
+          [
+            "0a0037cf",
+            0,
+            "UnityEngine.Rendering.GraphicsSettings::GetRenderPipelineSettings"
+          ],
+          [
+            "0a003bd0",
+            2,
+            "UnityEngine.Rigidbody::get_angularDamping"
+          ],
+          [
+            "0a003bd2",
+            2,
+            "UnityEngine.Rigidbody::get_linearDamping"
+          ],
+          [
+            "0a003bd9",
+            6,
+            "UnityEngine.Rigidbody::set_angularDamping"
+          ],
+          [
+            "0a003bdd",
+            6,
+            "UnityEngine.Rigidbody::set_linearDamping"
+          ],
+          [
+            "0a004a6a",
+            1,
+            "UnityEngine.Physics2D::GetRayIntersection"
+          ],
+          [
+            "0a005170",
+            2,
+            "UnityEngine.PhysicsMaterial::.ctor"
+          ],
+          [
+            "0a005171",
+            2,
+            "UnityEngine.PhysicsMaterial::set_frictionCombine"
+          ],
+          [
+            "0a005172",
+            2,
+            "UnityEngine.PhysicsMaterial::set_dynamicFriction"
+          ],
+          [
+            "0a005173",
+            2,
+            "UnityEngine.PhysicsMaterial::set_staticFriction"
+          ],
+          [
+            "0a0059ca",
+            1,
+            "UnityEngine.Rigidbody2D::MovePositionAndRotation"
+          ],
+          [
+            "0a005a08",
+            6,
+            "UnityEngine.Awaitable::NextFrameAsync"
+          ],
+          [
+            "0a005a09",
+            9,
+            "UnityEngine.Awaitable::GetAwaiter"
+          ],
+          [
+            "0a0063ac",
+            3,
+            "UnityEngine.Awaitable::WaitForSecondsAsync"
+          ]
+        ]
+      }
+    }
+  ]
+}
