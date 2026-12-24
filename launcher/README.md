@@ -83,7 +83,7 @@ python3 tools/stage-player.py 2017.4.40f1 .local/engine-2017.4.40f1 --mono-profi
 
 点击「原生启动」会先准备或复查数据，开启独立游戏窗口。点「退出游戏」请求子进程停止，返回游戏列表。首次可见画面与已知异常见[真机首帧记录](../docs/03-windows.md#真机验证-原生窗口和首帧)。每次运行覆盖本构建的 cache/<构建 ID>/Player/game.log，原生游戏资料在 files/builds/<构建 ID>/User 下。
 
-转换规则更新后，第一次启动会重新读取游戏目录。新资源在 `Package.next` 内准备，完成校验才替换旧的 `Package`，后续启动复用 `Package/ready-3.json` 对应的资源。更新期间需要同时容纳旧包、转换副本和新包。存档位于同级的 `User`，不参与替换。
+转换规则更新后，第一次启动会重新读取游戏目录。新资源在 `Package.next` 内准备，完成校验才替换旧的 `Package`，后续启动复用 `Package/ready-4.json` 对应的资源。更新期间需要同时容纳旧包、转换副本和新包。存档位于同级的 `User`，不参与替换。
 
 ## 运行 Windows 对照
 

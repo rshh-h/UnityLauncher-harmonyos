@@ -174,7 +174,7 @@ export async function stageAssets(context: common.UIAbilityContext, plan: Runtim
   if (await fs.access(previous) && !(await fs.access(active))) {
     await fs.rename(previous, active);
   }
-  if (await fs.access(active + '/ready-3.json') && matchesPackage(plan, readPackage(root))) {
+  if (await fs.access(active + '/ready-4.json') && matchesPackage(plan, readPackage(root))) {
     return conversionParams(plan, root, true);
   }
   const managed = player + '/Variations/il2cpp/Managed';

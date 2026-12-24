@@ -81,7 +81,7 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
     if request["playerVersion"] != version.to_string() {
         return Err("播放器版本与运行计划不符".into());
     }
-    let ready = pack.join("ready-3.json");
+    let ready = pack.join("ready-4.json");
     if reuse {
         let record: Value = serde_json::from_slice(&fs::read(&ready)?)?;
         let sizes = record["archives"].as_object().ok_or("资源包记录不完整")?;
@@ -208,7 +208,7 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
     select_profile(&player, &pack)?;
     crate::catalog::finish(&pack)?;
     fs::write(
-        pack.join("ready-3.json"),
+        pack.join("ready-4.json"),
         json!({"unity":version.to_string(), "archives": sizes}).to_string(),
     )?;
     if active.exists() {

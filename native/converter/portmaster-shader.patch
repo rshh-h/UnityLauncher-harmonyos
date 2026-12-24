@@ -109,3 +109,37 @@
 -fn urp_mobile_lights(src: &str) -> (String, usize) {
 +pub fn urp_mobile_lights(src: &str) -> (String, usize) {
      let mut n = 0;
+--- a/crates/shaderx/src/dxbc.rs
++++ b/crates/shaderx/src/dxbc.rs
+@@ -1134,4 +1134,14 @@
+ pub fn gl_uv_origin(vs: &str) -> (String, usize) {
+     if !vs.contains("gl_VertexID") {
++        // The post-processing stack also uses a unit quad. Only normalize
++        // the stock full-screen copy from a vertically mirrored D3D UV.
++        const FLIP: &str = "in_TEXCOORD0.xy * vec2(1.0, -1.0) + vec2(0.0, 1.0)";
++        if vs.contains("gl_Position.xy = in_POSITION0.xy * vec2(2.0, 2.0) + vec2(-1.0, -1.0);")
++            && vs.contains("gl_Position.zw = vec2(0.0, 1.0);")
++            && vs.contains(&format!("u_xlat0.xy = {FLIP};"))
++            && vs.contains("vs_TEXCOORD0.xy = u_xlat0.xy * _MainTex_ST.xy + _MainTex_ST.zw;")
++        {
++            return (vs.replacen(FLIP, "in_TEXCOORD0.xy", 1), 1);
++        }
+         return (vs.to_string(), 0);
+     }
+@@ -1261,3 +1271,16 @@
+     #[test]
++    fn fullscreen_copy_uses_gles_uv() {
++        let vs = "gl_Position.xy = in_POSITION0.xy * vec2(2.0, 2.0) + vec2(-1.0, -1.0);
++            gl_Position.zw = vec2(0.0, 1.0);
++            u_xlat0.xy = in_TEXCOORD0.xy * vec2(1.0, -1.0) + vec2(0.0, 1.0);
++            vs_TEXCOORD0.xy = u_xlat0.xy * _MainTex_ST.xy + _MainTex_ST.zw;";
++        let (out, n) = gl_uv_origin(vs);
++        assert_eq!(n, 1);
++        assert!(out.contains("u_xlat0.xy = in_TEXCOORD0.xy;"));
++        assert_eq!(gl_uv_origin(&out).1, 0);
++        assert_eq!(gl_uv_origin(&vs.replace("2.0, 2.0", "1.0, 1.0")).1, 0);
++    }
++
++    #[test]
+     fn tidy_and_uv() {
+         let s = "#version 150\n#ifdef GL_ARB_x\n#extension GL_ARB_x : enable\n#endif\nUNITY_LOCATION(3) uniform sampler2D t;\n";
