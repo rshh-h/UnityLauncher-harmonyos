@@ -302,6 +302,21 @@
 +    if (error != 0) up_log("UnityMain join failed (%d)", error);
 --- a/mono64/il2cpp_mono.c
 +++ b/mono64/il2cpp_mono.c
+@@ -1085 +1085,13 @@
+-API MonoClassField *il2cpp_class_get_field_from_name(MonoClass *k, const char *n) { return m_mono_class_get_field_from_name(k, n); }
++API MonoClassField *il2cpp_class_get_field_from_name(MonoClass *k, const char *n)
++{
++    MonoClassField *field = m_mono_class_get_field_from_name(k, n);
++    // Older Unity players read AttributeUsageAttribute fields by offset.
++    // Mono's newer mscorlib dropped the leading m on these three fields.
++    if (!field && (!strcmp(n, "m_attributeTarget") || !strcmp(n, "m_allowMultiple") ||
++                   !strcmp(n, "m_inherited")) &&
++        k == m_mono_class_from_name(m_mono_get_corlib(), "System", "AttributeUsageAttribute")) {
++        field = m_mono_class_get_field_from_name(k, n + 1);
++    }
++    return field;
++}
++
 @@ -1717,0 +1718 @@
 +#include "legacy_handles.h"
 @@ -1722 +1723 @@

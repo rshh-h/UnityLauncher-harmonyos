@@ -26,6 +26,8 @@ def stage(version, android, mono_profile=None):
         resources = android / 'Data/unity default resources'  # Unity 2017
     if not resources.is_file():
         raise ValueError('缺少 unity default resources')
+    if version.startswith(('2017.4.', '2019.4.')) and mono_profile is None:
+        raise ValueError('旧版核心库与运行时不兼容，请用 --mono-profile 指定配套的 4.x 类库目录')
     profile = mono_profile or android / 'unityjit-linux'
     if mono_profile is None and not (profile / 'mscorlib.dll').is_file():
         profile = android / 'unityjit'
@@ -41,9 +43,14 @@ def stage(version, android, mono_profile=None):
     shutil.copyfile(resources, path / 'unity default resources')
     bcl = path / 'Bcl'
     bcl.mkdir(exist_ok=True)
+    # The runtime's mscorlib can change without a change of the Unity player.
+    stamp = 'core-' + hashlib.sha256((profile / 'mscorlib.dll').read_bytes()).hexdigest()
+    for old in bcl.glob('core-*'):
+        old.unlink()
     for src in profile.glob('*.dll'):
         if src.stem in ('mscorlib', 'netstandard', 'System') or src.stem.startswith(('System.', 'Mono.', 'Microsoft.')):
             shutil.copyfile(src, bcl / src.name)
+    (bcl / stamp).write_text(stamp)
     print(version, len(modules), 'modules, libunity SHA-256', hashlib.sha256(engine).hexdigest())
 
 

@@ -5,10 +5,12 @@ use std::{fs, path::Path};
 
 fn select_profile(player: &Path, pack: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let dst = pack.join("Managed");
-    if !is_win32_profile(&dst.to_string_lossy()) {
+    let bcl = player.join("Bcl");
+    // Older cross-platform class libraries can have the same CLI version
+    // but require internal calls absent from the embedded Mono runtime.
+    if fingerprint(&dst.join("mscorlib.dll"))? == fingerprint(&bcl.join("mscorlib.dll"))? {
         return Ok(());
     }
-    let bcl = player.join("Bcl");
     if is_win32_profile(&bcl.to_string_lossy()) {
         return Err("标准库仍为 Windows 版本".into());
     }
@@ -25,7 +27,7 @@ fn select_profile(player: &Path, pack: &Path) -> Result<(), Box<dyn std::error::
             }
         }
     }
-    // Replace the platform marker last, so that interrupted upgrades are retried.
+    // Replace the core library last, so that interrupted upgrades are retried.
     compatible.sort_by_key(|s| s == "mscorlib.dll");
     if compatible.last().map(String::as_str) != Some("mscorlib.dll") {
         return Err("没有匹配的 Unix 版 mscorlib.dll".into());

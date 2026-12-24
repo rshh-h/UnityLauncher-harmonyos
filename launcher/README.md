@@ -21,18 +21,21 @@ tools/build-mono.sh
 
 ## 检查游戏的 Mono 环境
 
-选择 Windows 成品目录，在游戏卡片上点「检查 Mono」。应用重新核对构建身份，将托管 DLL 复制到按构建隔离的应用缓存，再启动独立原生子进程。子进程使用该游戏的 mscorlib 编译并执行一个整型绝对值函数，核对机器码大小和返回值，读取主程序集方法表，再调用 Mono 清理接口。此时不会运行游戏主循环。当前仅对 Unity 6000.0 系列的 Mono 样本提供该检查。
+选择 Windows 成品目录，在游戏卡片上点「检查 Mono」。应用重新核对构建身份，将托管 DLL 复制到按构建隔离的应用缓存，再启动独立原生子进程。子进程使用该游戏的 mscorlib 编译并执行一个整型绝对值函数，核对机器码大小和返回值，读取主程序集方法表，再调用 Mono 清理接口。此时不会运行游戏主循环。Unity 2021.3、2022.3、6000.0 的 Mono 样本提供此检查。2017.4 和 2019.4 需要先转换并替换旧类库，只开放转换后的启动及独立播放器检查。
 
 ## 检查 Unity 接口
 
 本机调试使用对应 Unity 版本的 Android Build Support。[类库工具](../tools/player-bcl/src/main.rs)按版本查询 Unity 官方安装源，分段读取安装器中的 unityjit-linux，旧版使用跨平台的 unityjit。可在版本号后提供本机已有的对应 Windows x64 编辑器安装文件。不会执行安装器。先将各版本 AndroidPlayer 的 Variations 和 Data 解出到 .local/engine-版本 目录，再准备类库和播放器。
 
 ```sh
-for v in 2019.4.29f1 2021.3.5f1 2022.3.4f1 6000.0.61f1 6000.0.83f1 6000.0.85f2; do
+for v in 2021.3.5f1 2022.3.4f1 6000.0.61f1 6000.0.83f1 6000.0.85f2; do
   cargo run --locked --manifest-path tools/player-bcl/Cargo.toml -- "$v" &&
     python3 tools/stage-player.py "$v" ".local/engine-$v" || break
 done
+python3 tools/stage-player.py 2019.4.29f1 .local/engine-2019.4.29f1 --mono-profile .local/engine-6000.0.61f1/unityjit-linux
 ```
+
+2019.4 的原版跨平台类库依赖旧 Mono 内部调用。保留同版本播放器和 UnityEngine 模块，显式提供与运行时配套的类库。播放器目录中 `Bcl/core-<SHA-256>` 记录核心库版本。启动器发现标记变化后更新私有副本，转换器只替换名称和程序集版本均匹配的系统库。
 
 脚本校验同目录播放器版本及架构，将托管模块和 ARM64 libunity.so 放入本机调试资源目录。未提供的版本不会从其他版本中猜选。调试包包含本机提供的第三方模块，不随仓库提供。点击「检查 Unity 接口」会在独立缓存里使用这些模块，保留游戏程序集，通过 PortMaster 的桥接库调用向量点积。结果见[真机记录](../docs/03-windows.md#真机验证-unity-脚本接口)。
 

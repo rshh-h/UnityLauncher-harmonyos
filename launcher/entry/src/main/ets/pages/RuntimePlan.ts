@@ -70,11 +70,12 @@ function nativeRequirements(game: Game, player: Player | undefined, actions: Run
   }
 
   // Legacy mscorlib requires the 4.x profile installed during conversion.
-  if (!migrate) actions.push('mono');
+  const directProfile = !migrate && !game.unity.startsWith('2019.4.');
+  if (directProfile) actions.push('mono');
   if (!player) return ['安装包缺少 Unity ' + target + ' ARM64 播放器'];
   const missing: string[] = [];
   if (!player.files.includes('UnityEngine.CoreModule.dll')) missing.push('UnityEngine.CoreModule.dll');
-  else if (!migrate) actions.push('bridge');
+  else if (directProfile) actions.push('bridge');
   if (!player.files.includes('unity default resources')) missing.push('unity default resources');
   if (!player.bcl.includes('mscorlib.dll')) missing.push('Bcl/mscorlib.dll');
   if (!missing.length) actions.push('assets');

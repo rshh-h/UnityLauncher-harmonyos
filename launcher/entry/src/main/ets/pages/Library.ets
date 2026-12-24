@@ -156,10 +156,10 @@ export async function stageAssets(context: common.UIAbilityContext, plan: Runtim
   const folder = selected.folder;
   const player = root + '/AndroidPlayer';
   const bcl = player + '/Bcl';
-  if (!(await fs.access(bcl + '/mscorlib.dll'))) {
-    if (!(await fs.access(bcl))) {
-      await fs.mkdir(bcl, true);
-    }
+  const stamp = selected.bcl.find((name: string) => name.startsWith('core-'));
+  if (!(await fs.access(bcl + '/mscorlib.dll')) || (stamp && !(await fs.access(bcl + '/' + stamp)))) {
+    if (await fs.access(bcl)) await fs.rmdir(bcl);
+    await fs.mkdir(bcl, true);
     const profile = folder + '/Bcl';
     for (const name of selected.bcl) {
       if (name.endsWith('.dll') && name !== 'mscorlib.dll') {
@@ -167,6 +167,7 @@ export async function stageAssets(context: common.UIAbilityContext, plan: Runtim
       }
     }
     await copyModule(context, profile, bcl, 'mscorlib.dll');
+    if (stamp) await copyModule(context, profile, bcl, stamp);
   }
   const active = root + '/Package';
   const previous = root + '/Package.previous';

@@ -105,6 +105,9 @@ test('四条 Mono 分支按完整版本匹配，32 位桌面入口也可用 ARM6
     const game = { ...a, unity, arch: 'x86', plugins: [{ file: 'x86/steam_api.dll', arch: 'x86' }] };
     const plan = createRuntimePlan(game, installed, 'offline');
     assert.equal(plan.player.version, unity);
+    for (const action of ['mono', 'bridge']) {
+      assert.equal(plan.actions.includes(action), !unity.startsWith('2019.4.'));
+    }
     assert.ok(plan.actions.includes('native') && !plan.actions.includes('wine'));
     assert.throws(() => createRuntimePlan(game, players, 'native'), /缺少/);
     assert.throws(() => createRuntimePlan({ ...game, backend: 'il2cpp' }, installed, 'native'), /IL2CPP/);
