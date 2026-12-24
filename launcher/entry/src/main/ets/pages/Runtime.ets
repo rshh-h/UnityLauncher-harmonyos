@@ -30,7 +30,13 @@ async function launchParams(plan: RuntimePlan, context: common.UIAbilityContext)
 
 export function sessionResult(params: string): string {
   const path = params.split('\n')[0] + '/game.log';
-  const lines = fs.readTextSync(path).trim().split('\n');
+  // A broken per-frame script can produce hundreds of MB. Inspect startup and
+  // shutdown without materializing an entire session on the UI thread.
+  const size = fs.statSync(path).size;
+  const limit = 64 * 1024;
+  const report = size <= 2 * limit ? fs.readTextSync(path) :
+    fs.readTextSync(path, { length: limit }) + '\n' + fs.readTextSync(path, { offset: size - limit, length: limit });
+  const lines = report.trim().split('\n');
   if (lines.some((s: string) => /DllNotFoundException: (lib)?CSteamworks\b/i.test(s))) {
     return '原生启动中止 · 游戏调用了旧版 Steam 接口 CSteamworks，鸿蒙 ARM64 进程无法加载 Windows 版插件。';
   }
