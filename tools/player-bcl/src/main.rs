@@ -40,11 +40,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut archive =
         Nsis::open(&installer, Box::new(|s| eprintln!("{s}"))).map_err(|e| format!("{e:?}"))?;
-    let dir = local.join(format!("engine-{v}/unityjit-linux"));
+    // Before 2021.2 Unity shipped a single cross-platform JIT profile.
+    let files = archive.files().map_err(|e| format!("{e:?}"))?;
+    let profile = ["unityjit-linux", "unityjit"]
+        .into_iter()
+        .find(|name| {
+            let marker = format!("MonoBleedingEdge/lib/mono/{name}/mscorlib.dll");
+            files.iter().any(|(path, _, _)| path.ends_with(&marker))
+        })
+        .ok_or("未找到 Mono 基础类库")?;
+    let prefix = format!("MonoBleedingEdge/lib/mono/{profile}/");
+    let dir = local.join(format!("engine-{v}/{profile}"));
     fs::create_dir_all(&dir)?;
     let mut selected = Vec::new();
-    for (path, off, _) in archive.files().map_err(|e| format!("{e:?}"))? {
-        let Some((_, name)) = path.split_once("MonoBleedingEdge/lib/mono/unityjit-linux/") else {
+    for (path, off, _) in files {
+        let Some((_, name)) = path.split_once(&prefix) else {
             continue;
         };
         if !name.ends_with(".dll") || name.contains('/') {
@@ -53,10 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         selected.push((name.to_owned(), off));
     }
     selected.sort_by_key(|(_, offset)| *offset);
-    eprintln!("{} assemblies", selected.len());
-    if !selected.iter().any(|(n, _)| n == "mscorlib.dll") {
-        return Err("未找到 Mono 基础类库".into());
-    }
+    eprintln!("{profile}: {} assemblies", selected.len());
     for (name, offset) in selected {
         let path = dir.join(&name);
         if path.exists() {

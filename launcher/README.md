@@ -25,13 +25,13 @@ tools/build-mono.sh
 
 ## 检查 Unity 接口
 
-本机调试使用对应 Unity 版本的 Android Build Support。Unity 6 的 Windows Mono 构建还需同版本的 Unix 类库。[类库工具](../tools/player-bcl/src/main.rs)按版本查询 Unity 官方安装源，分段读取安装器中的 unityjit-linux 目录。可在版本号后提供本机已有的对应 Windows x64 编辑器安装文件。不会执行安装器。下面使用同一工程的 .local/engine-版本 目录，内含 AndroidPlayer 的 Variations、Data 和解出的 unityjit-linux。
+本机调试使用对应 Unity 版本的 Android Build Support。[类库工具](../tools/player-bcl/src/main.rs)按版本查询 Unity 官方安装源，分段读取安装器中的 unityjit-linux，旧版使用跨平台的 unityjit。可在版本号后提供本机已有的对应 Windows x64 编辑器安装文件。不会执行安装器。先将各版本 AndroidPlayer 的 Variations 和 Data 解出到 .local/engine-版本 目录，再准备类库和播放器。
 
 ```sh
-cargo run --locked --manifest-path tools/player-bcl/Cargo.toml -- 6000.0.61f1
-cargo run --locked --manifest-path tools/player-bcl/Cargo.toml -- 6000.0.83f1
-python3 tools/stage-player.py 6000.0.61f1 .local/engine-6000.0.61f1
-python3 tools/stage-player.py 6000.0.83f1 .local/engine-6000.0.83f1
+for v in 2019.4.29f1 2021.3.5f1 2022.3.4f1 6000.0.61f1 6000.0.83f1 6000.0.85f2; do
+  cargo run --locked --manifest-path tools/player-bcl/Cargo.toml -- "$v" &&
+    python3 tools/stage-player.py "$v" ".local/engine-$v" || break
+done
 ```
 
 脚本校验同目录播放器版本及架构，将托管模块和 ARM64 libunity.so 放入本机调试资源目录。未提供的版本不会从其他版本中猜选。调试包包含本机提供的第三方模块，不随仓库提供。点击「检查 Unity 接口」会在独立缓存里使用这些模块，保留游戏程序集，通过 PortMaster 的桥接库调用向量点积。结果见[真机记录](../docs/03-windows.md#真机验证-unity-脚本接口)。
