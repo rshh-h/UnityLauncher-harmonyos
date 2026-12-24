@@ -43,13 +43,21 @@
 
 | 阶段 | 运行计划如何生效 |
 | --- | --- |
-| 选择操作 | `actions` 控制游戏卡片按钮。执行前再次检查玩家选择的 `executionMode`。Steam 插件只表明可以尝试由 HMDeck 启动，无法证明游戏启动必须调用 Steam。WineHua 入口限定 Windows x64。两者都需要玩家主动选择 |
-| 原生运行 | Unity 6000.0 正式版 Mono 按完整版本匹配 `players/<版本>`。分别检查引擎、核心模块、默认资源和 Unix 标准库。缺失项显示在游戏卡片上，仍保留具备条件的单项检查 |
-| 原生离线启动 | 仅对具备原生运行条件且带 CSteamworks.dll 的发行版提供单独入口。该次子进程向游戏报告 Steam 不可用，游戏自行决定是否继续。普通启动不注册离线接口 |
+| 选择操作 | `actions` 控制游戏卡片按钮。执行前再次检查玩家选择的 `executionMode`。检测到 Steam 插件时，可尝试原生离线运行或由 HMDeck 启动。游戏是否依赖在线会话需实测。WineHua 入口限定 Windows x64。两者都需要玩家主动选择 |
+| 原生运行 | Unity 2019.4、2021.3、2022.3 和 6000.0 正式版 Mono 按完整版本匹配 `players/<版本>`。分别检查引擎、核心模块、默认资源和 Unix 标准库。缺失项显示在游戏卡片上，仍保留具备条件的单项检查 |
+| 原生离线启动 | 仅对具备原生运行条件且带 CSteamworks.dll、steam_api.dll 或 steam_api64.dll 的发行版提供单独入口。该次子进程向游戏报告 Steam 不可用，游戏自行决定是否继续。普通启动不注册离线接口 |
 | 转换与复用 | `assetLayout` 决定归档（`archives → obb`）或桌面目录（`desktop → loose`）。旧记录缺少布局信息时先标为待核对。按源版本、目标播放器版本、脚本后端、架构和布局核对缓存清单，匹配后仍由 Rust 校验就绪记录、包大小和核心库 |
 | 启动游戏 | [运行入口](../launcher/entry/src/main/ets/pages/Runtime.ets)将版本、GLES3、资源模式和复用决定传给[转换子进程](../native/src/prepare.rs)。仅当转换返回成功、原件复查通过且包清单匹配时，原生启动才把同一份计划的布局传给游戏进程 |
 
 开发机用 `node --test tools/test-runtime-plan.mjs` 检查决策。真机复测见[旧游戏库和跨游戏切换](03-windows.md#真机验证-统一运行计划)。
+
+2017.4 和 2019.4 的原始类库与嵌入式 Mono 不配套，独立 Mono、桥接诊断不能直接加载它们。资源准备阶段选用显式指定的 4.x 类库，旧播放器按旧字段名读取属性元数据时，桥接层在同类型上查找对应新字段。其他游戏程序集保持原件不变。
+
+转换 D3D11 着色器时，同一序列化版本可以有两种参数布局。用 `stageCounts` 是否存在区分独立参数表与内联参数，按 GLES 的 URP 附加灯光上限生成数组。完成着色器替换和视频重排后，再对最终的 Addressables 包计算文件长度与启用的 CRC。WebM 的 Vorbis 音轨和 MP4 的 AAC 音轨分别提供解码器需要的头信息，音视频都按原时间戳交付。
+
+上传二维颜色纹理时，按 GLES 驱动列出的具体压缩格式判断支持情况。缺少对应的 DXT1、DXT3、DXT5 或 BC7 格式时，逐级解码为 RGBA，保留线性或 sRGB 颜色空间和局部更新位置。这会增加显存占用。全屏复制按顶点和纹理坐标处理上下方向。窗口交换成功后只重置默认缓冲区的深度，保留离屏深度及游戏原有的深度测试。
+
+播放器在运行中请求改变分辨率时，窗口缓冲区和鼠标换算一起更新。当前窗口铺满显示，若游戏请求的宽高比与窗口不同，画面会拉伸。见[四个分支的实测](03-windows.md#真机验证-四个-unity-分支的原生离线启动)。
 
 ## 两款游戏如何共用
 
@@ -78,7 +86,7 @@
 | 通用兼容层 | [资源转换与标准库选择](../native/src/prepare.rs)、桌面资源路径、着色器转换、键鼠和音视频接口 | 按实际调用识别插件与平台服务，补充可独立测试的转换规则 |
 | 鸿蒙原生层 | [窗口、GLES、刷新率与渲染线程调度](../native/player/game_host.c)、[OHAudio](../native/player/oh_output.h) 和[系统解码](../native/player/media.c) | 按设备能力选择输出方式，按场景复测画质、帧时间和功耗 |
 
-[导入](../launcher/entry/src/main/ets/pages/Library.ets)可识别新版和旧版 Mono。Unity 6 的[运行检查](../launcher/entry/src/main/ets/pages/Runtime.ets)仍按完整版本匹配。另有一组[旧版跨补丁实验](03-windows.md#真机验证-茶杯头)，将 2017.4.9f1 的资源副本转换给 2017.4.40f1 播放器。运行时向桥接层传入实际播放器版本。其他组合不自动选邻近版本。
+[导入](../launcher/entry/src/main/ets/pages/Library.ets)可识别新版和旧版 Mono。2019.4 及之后已支持分支的[运行检查](../launcher/entry/src/main/ets/pages/Runtime.ets)仍按完整版本匹配。另有一组[旧版跨补丁实验](03-windows.md#真机验证-茶杯头)，将 2017.4.9f1 的资源副本转换给 2017.4.40f1 播放器。运行时向桥接层传入实际播放器版本。其他组合不自动选邻近版本。
 
 ### 从空洞骑士提取的通用规则
 
@@ -101,9 +109,9 @@
 
 ## Steam 会话的边界
 
-按 [Steamworks 初始化说明](https://partner.steamgames.com/doc/sdk/api?l=schinese)，客户端需要为游戏建立运行上下文。B 的 Windows 目录含 steam_api64.dll 和 Steamworks.NET，未发现可供鸿蒙本机进程直接加载的同接口 ARM64 库。已验证的应用间入口只能请客户端启动已安装的游戏。
+按 [Steamworks 初始化说明](https://partner.steamgames.com/doc/sdk/api?l=schinese)，客户端需要为游戏建立运行上下文。B 的 Windows 目录含 steam_api64.dll 和 Steamworks.NET，未发现可供鸿蒙本机进程直接加载的同接口 ARM64 库。默认构建中，使用真实会话的入口由客户端启动已安装的游戏。
 
-本地 HMDeck 源码 `b999bf80f2fe` 的 `docs/linux-steam/STEAM_API_BRIDGE.zh-CN.md` 和 `entry/src/main/cpp/linux_steam/steam_bridge` 描述了按游戏会话提供服务的 PE 与 GNU 桥。客户端按启动请求为匹配的游戏进程传递会话信息。当前没有找到把这个会话提供给独立 HAP 原生进程的已导出接口。不能将客户端能启动 Windows 游戏等同于本启动器可以直接调用它的 Steamworks 服务。
+本地 HMDeck 源码 `b999bf80f2fe` 的 `docs/linux-steam/STEAM_API_BRIDGE.zh-CN.md` 和 `entry/src/main/cpp/linux_steam/steam_bridge` 描述了按游戏会话提供服务的 PE 与 GNU 桥。客户端按启动请求为匹配的游戏进程传递会话信息。独立 HAP 的 ARM64 进程需另行接入。[只读实验](03-windows.md#真机验证-戴夫原生-steam-只读)由两端的可选补丁交接真实会话，允许读档，拒绝写入和删除。原生离线启动不请求该会话。
 
 原生接入需要客户端明确支持由授权启动请求创建的 ARM64 游戏进程，按版本封送实际的接口和回调，游戏退出时结束会话。保留真实的初始化结果。启动器不读取客户端凭据，不生成登录或拥有状态。[输入补丁](04-comparison.md#wine-鼠标指针候选补丁)仅针对兼容运行。
 
@@ -159,7 +167,7 @@ Windows 成品中的两个文件都可能以 `.dll` 结尾，内容却完全不�
 
 ## 交付和回退
 
-本地调试 HAP 包含两个 Unity 6 播放器和一个 Unity 2017 播放器及其类库。游戏目录由玩家在安装后选择。播放器的公开分发方式待定。验证时固定安装包、运行环境和样本版本，保留上次能启动的组合。当前无已发布版本，也没有需要迁移的历史存档格式。
+本轮调试 HAP 包含 Unity 2017.4、2019.4、2021.3、2022.3 各一个播放器和 Unity 6000.0 的三个播放器。游戏目录由玩家在安装后选择。播放器的公开分发方式待定。验证时固定安装包、运行环境和样本版本，保留上次能启动的组合。当前无已发布版本，也没有需要迁移的历史存档格式。
 
 ## 已有证据提醒
 
