@@ -142,7 +142,25 @@ static int32_t get_client_rect(OHNativeWindow *handle, struct client_rect *out)
     return 1;
 }
 
+// A child renders to a surface. The launcher owns its title bar and there
+// is no Win32 top-level window that can be found or renamed by a plugin.
+static void *find_window(const void *class_name, const void *title)
+{
+    return NULL;
+}
+
+static int32_t set_window_text(void *handle, const void *title)
+{
+    return 0;
+}
+
 static const so_shim user_window[] = {
+    {"FindWindow", (void *)find_window},
+    {"FindWindowA", (void *)find_window},
+    {"FindWindowW", (void *)find_window},
+    {"SetWindowText", (void *)set_window_text},
+    {"SetWindowTextA", (void *)set_window_text},
+    {"SetWindowTextW", (void *)set_window_text},
     {"GetActiveWindow", (void *)get_active_window},
     {"GetClientRect", (void *)get_client_rect},
     {NULL, NULL}
