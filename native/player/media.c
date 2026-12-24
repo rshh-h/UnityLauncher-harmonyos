@@ -258,6 +258,7 @@ um_dec *oh_decoder_create(const char *mime)
 {
     int audio = !strcmp(mime, UM_MIME_AAC);
     if (audio) mime = OH_AVCODEC_MIMETYPE_AUDIO_AAC;
+    if (!strcmp(mime, UM_MIME_VP8)) mime = OH_AVCODEC_MIMETYPE_VIDEO_VP8;
     if (!OH_AVCodec_GetCapability(mime, false)) return NULL;
     decoder *d = calloc(1, sizeof *d);
     if (!d) return NULL;

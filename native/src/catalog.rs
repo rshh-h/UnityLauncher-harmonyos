@@ -1,14 +1,66 @@
-//! Publish the real compressed sizes of converted, local Addressables bundles.
+//! Prepare streamed videos and publish the file sizes of local Addressables bundles.
 //! PortMaster already regenerates the CRC and normalizes RuntimePath in its catalog.
 use androiddata::streaming::{b64decode, b64encode};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::Path};
+use unityfs::bundle::{pack_file, Bundle, PackHeader, PackNode};
+use unityfs::platform::MiniBundle;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const RUNTIME: &str = "{UnityEngine.AddressableAssets.Addressables.RuntimePath}/";
 
 fn word(src: &[u8]) -> usize {
     u32::from_le_bytes(src[..4].try_into().unwrap()) as usize
+}
+
+// Android's VideoPlayer needs a file descriptor plus an offset into raw data.
+// Only repack compressed UnityFS bundles with a streamed MP4 or WebM resource.
+fn prepare_video(path: &Path) -> Result<()> {
+    let Ok(header) = MiniBundle::open(path) else {
+        return Ok(());
+    };
+    if !header.blocks.iter().any(|b| b[2] & 0x3f != 0) {
+        return Ok(());
+    }
+    let mut video = false;
+    for (offset, size, _, name) in &header.nodes {
+        if !name.ends_with(".resource") || *size < 8 || *offset < 0 {
+            continue;
+        }
+        let head = header.read_plain(&mut fs::File::open(path)?, *offset as u64, 8)?;
+        if head.get(4..) == Some(b"ftyp") || head.starts_with(b"\x1a\x45\xdf\xa3") {
+            println!("视频资源 {name}，原包 {} 字节", header.size);
+            video = true;
+            break;
+        }
+    }
+    if !video {
+        return Ok(());
+    }
+    let bundle = Bundle::open(path)?;
+    // pack_file writes one contiguous block. Keep every byte covered by the
+    // catalog CRC, including the order and offsets of all non-video nodes.
+    let mut offset = 0;
+    let mut nodes = Vec::new();
+    for (i, n) in bundle.header.nodes.iter().enumerate() {
+        if n.offset != offset {
+            return Err("视频包节点不连续".into());
+        }
+        offset += n.size;
+        nodes.push(PackNode {
+            name: n.name.clone(),
+            flags: n.flags,
+            src: bundle.node(i),
+        });
+    }
+    if offset as u64 != bundle.header.data_size() || offset > u32::MAX as i64 {
+        return Err("视频包长度无法原样保留".into());
+    }
+    let temp = path.with_extension("bundle.tmp");
+    // Directory at end so the packer streams the payload instead of buffering it.
+    pack_file(&temp, &PackHeader::of(&bundle.header), &nodes, 0xc0, 0)?;
+    fs::rename(temp, path)?;
+    Ok(())
 }
 
 // Each entry stores an offset into the extra-data blob. Rebuild in old offset
@@ -53,7 +105,9 @@ fn update(catalog: &mut Value, dir: &Path) -> Result<usize> {
             if !rel.ends_with(".bundle") || rel.split('/').any(|p| matches!(p, "" | "." | "..")) {
                 continue;
             }
-            let n = fs::metadata(dir.join(rel))?.len();
+            let path = dir.join(rel);
+            prepare_video(&path)?;
+            let n = fs::metadata(path)?.len();
             if size.replace(n).is_some_and(|other| other != n) {
                 return Err("不同大小的资源共用同一条属性".into());
             }
@@ -121,5 +175,58 @@ pub fn finish(pack: &Path) -> Result<()> {
             println!("已写入 {count} 个转换后资源包的实际长度");
         }
     }
+    // Publish only after updating all catalogs. An interrupted migration can retry.
+    fs::write(pack.join("video-bundles-v1"), [])?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use androiddata::streaming::bundle_crc;
+    use std::sync::Arc;
+    use unityfs::source::MemSource;
+
+    #[test]
+    fn only_video_is_uncompressed_and_payload_crc_is_preserved() -> Result<()> {
+        let header = PackHeader {
+            signature: "UnityFS".into(),
+            format: 8,
+            player: "5.x.x".into(),
+            engine: "6000.0.83f1".into(),
+            aligned: true,
+        };
+        let path = std::env::temp_dir().join(format!("video-{}.bundle", std::process::id()));
+        for (magic, video) in [
+            (b"\x1a\x45\xdf\xa3webm", true),
+            (b"\0\0\0 ftyp", true),
+            (b"FSB5data", false),
+        ] {
+            let nodes = [
+                PackNode {
+                    name: "CAB-test".into(),
+                    flags: 4,
+                    src: Arc::new(MemSource(vec![0; 200_000])),
+                },
+                PackNode {
+                    name: "CAB-test.resource".into(),
+                    flags: 0,
+                    src: Arc::new(MemSource(magic.repeat(256))),
+                },
+            ];
+            pack_file(&path, &header, &nodes, 0xc2, 2)?;
+            let crc = bundle_crc(&path)?;
+            let old = fs::read(&path)?;
+            prepare_video(&path)?;
+            let new = fs::read(&path)?;
+            assert_eq!(old != new, video);
+            assert_eq!(crc, bundle_crc(&path)?);
+            let h = MiniBundle::open(&path)?;
+            assert_eq!(h.blocks.iter().all(|b| b[2] & 0x3f == 0), video);
+            prepare_video(&path)?;
+            assert_eq!(new, fs::read(&path)?);
+        }
+        fs::remove_file(path)?;
+        Ok(())
+    }
 }

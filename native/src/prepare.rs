@@ -93,6 +93,9 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
             return Err("已准备的数据包发生变化，请重新生成".into());
         }
         select_profile(&player, &pack)?;
+        if streaming == "loose" && !pack.join("video-bundles-v1").exists() {
+            crate::catalog::finish(&pack)?;
+        }
         return Ok(format!("通过 · 已复用 Unity {version} 资源包"));
     }
     // Publish a converted package and its matching readiness marker together.

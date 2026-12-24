@@ -5,7 +5,7 @@
 **当前进度**　[鸿蒙 PC 工程](launcher/README.md)已签名并安装。三款 Windows 成品均能在本机转换资源，进入 ARM64 Unity 和 Mono。
 
 - 《空洞骑士》已在国王山道验证[原生移动、跳跃、攻击、退出读档](docs/03-windows.md#真机验证-键鼠与关卡)和[开场视频](docs/03-windows.md#真机验证-播放时钟)。已通过[德特茅斯长椅存档、跨游戏重开和进入遗忘十字路](docs/03-windows.md#真机验证-跨场景存档和失败隔离)，已修复[地面与角色倒影](docs/03-windows.md#真机验证-背景取样方向)。国王山道全屏 1560 × 1040、120 Hz，[渲染线程调度](docs/05-performance.md#渲染线程调度)后三轮各静止 120 秒，平均帧率中位数从 85.77 提升到 119.99 FPS，移动跳跃挥击一轮 119.97 FPS。[WineHua 同尺寸三轮](docs/05-performance.md#国王山道同尺寸对照)静止中位数 89.77 FPS，后两轮来自同一进程。两边状态栏显示有差异，[WineHua 退出到菜单仍有黑屏](docs/04-comparison.md#空洞骑士对照复测)。
-- 《潜水员戴夫》已能读取[转换后的桌面资源](docs/03-windows.md#真机验证-桌面资源目录)，原生启动停在 Steam 平台接口。点「Steam 启动」可[直接经 HMDeck 运行匹配的已安装版本](docs/04-comparison.md#按-appid-启动)，已验证主菜单正常退出。[重复潜水、游动和切回《空洞骑士》读档](docs/04-comparison.md#跨运行环境切换)已验证，水下教学静止 120 秒平均 29.98 FPS。[鼠标指针接口错误](docs/04-comparison.md#戴夫鼠标输入定位)可独立复现，水下刀教学仍为 0/3，捕获、返航和游玩后存档待查。
+- 《潜水员戴夫》已能读取[转换后的桌面资源](docs/03-windows.md#真机验证-桌面资源目录)，[原生离线实测](docs/03-windows.md#真机验证-戴夫原生离线)能播片头，随后一直等待 Steam 初始化，未进入菜单。点「Steam 启动」可[直接经 HMDeck 运行匹配的已安装版本](docs/04-comparison.md#按-appid-启动)，已验证主菜单正常退出。[重复潜水、游动和切回《空洞骑士》读档](docs/04-comparison.md#跨运行环境切换)已验证，水下教学静止 120 秒平均 29.98 FPS。[鼠标指针接口错误](docs/04-comparison.md#戴夫鼠标输入定位)可独立复现，水下刀教学仍为 0/3，捕获、返航和游玩后存档待查。
 - 《茶杯头》已在[原生离线启动](docs/03-windows.md#真机验证-茶杯头)下验证开场小屋、教学关移动与跳跃射击、进入大地图和重开读档。使用 Unity 2017.4.40f1 运行从 2017.4.9f1 转换的副本。普通原生启动仍缺少旧版 Steam 接口 CSteamworks。
 
 [路线图与验收](docs/01-roadmap.md) · [运行架构](docs/02-architecture.md) · [通用化方案](docs/02-architecture.md#通用化方案) · [Windows 样本记录](docs/03-windows.md) · [协作约定](AGENTS.md)
