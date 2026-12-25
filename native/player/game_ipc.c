@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <time.h>
 #include "session_ipc.h"
+#include "performance.h"
 #include "game_display.h"
 #include "unityplayer.h"
 
@@ -68,6 +69,16 @@ static int receive(uint32_t cmd, const OHIPCParcel *data, OHIPCParcel *reply, vo
         OH_IPCParcel_WriteInt32(reply, size.width);
         OH_IPCParcel_WriteInt32(reply, size.height);
         OH_IPCParcel_WriteInt32(reply, atomic_load(&game_display.mode));
+        int32_t mode = 0;
+        OH_IPCParcel_ReadInt32(data, &mode);
+        struct perf_batch batch;
+        perf_collect(mode, &batch);
+        OH_IPCParcel_WriteInt32(reply, batch.rss_kib);
+        OH_IPCParcel_WriteInt32(reply, batch.dropped);
+        OH_IPCParcel_WriteInt32(reply, batch.errors);
+        OH_IPCParcel_WriteInt32(reply, batch.size);
+        if (batch.size) OH_IPCParcel_WriteBuffer(reply, (const uint8_t *)batch.rows,
+                                                batch.size * sizeof batch.rows[0]);
     } else if ((cmd == GAME_KEY || cmd == GAME_MOUSE) && surface && !atomic_load(&closing)) {
         struct event *e = calloc(1, sizeof *e);
         if (e) {

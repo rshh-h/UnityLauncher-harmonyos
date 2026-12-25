@@ -1,5 +1,7 @@
 #include "napi/native_api.h"
 #include "session_ipc.h"
+#include "performance.h"
+#include <cstring>
 #include <AbilityKit/native_child_process.h>
 #include <IPCKit/ipc_cremote_object.h>
 #include <native_window/external_window.h>
@@ -104,17 +106,38 @@ napi_value OpenWindow(napi_env env, napi_callback_info info)
     return number(env, rc);
 }
 
-napi_value WindowState(napi_env env, napi_callback_info)
+napi_value WindowState(napi_env env, napi_callback_info info)
 {
+    int32_t request = 0, rss = -1, dropped = 0, errors = 0, count = 0;
+    napi_value arg, samples = nullptr;
+    size_t n = 1;
+    napi_get_cb_info(env, info, &n, &arg, nullptr, nullptr);
+    if (n) napi_get_value_int32(env, arg, &request);
     std::lock_guard<std::mutex> scope(guard);
     if (child && (dead.load() || OH_IPCRemoteProxy_IsRemoteDead(child))) release();
     int32_t width = 0, height = 0, mode = 0;
     if (child) {
         OHIPCParcel *query = OH_IPCParcel_Create(), *reply = OH_IPCParcel_Create();
+        OH_IPCParcel_WriteInt32(query, request);
         if (!OH_IPCRemoteProxy_SendRequest(child, GAME_DISPLAY, query, reply, nullptr)) {
             OH_IPCParcel_ReadInt32(reply, &width);
             OH_IPCParcel_ReadInt32(reply, &height);
             OH_IPCParcel_ReadInt32(reply, &mode);
+            OH_IPCParcel_ReadInt32(reply, &rss);
+            OH_IPCParcel_ReadInt32(reply, &dropped);
+            OH_IPCParcel_ReadInt32(reply, &errors);
+            OH_IPCParcel_ReadInt32(reply, &count);
+            if (count > 0 && count <= PERF_CAPACITY) {
+                const size_t length = count * PERF_FIELDS;
+                const size_t bytes = length * sizeof(double);
+                const auto *data = OH_IPCParcel_ReadBuffer(reply, bytes);
+                napi_value buffer;
+                void *dst;
+                if (data && napi_create_arraybuffer(env, bytes, &dst, &buffer) == napi_ok) {
+                    std::memcpy(dst, data, bytes);
+                    napi_create_typedarray(env, napi_float64_array, length, buffer, 0, &samples);
+                } else dropped += count;
+            }
         }
         OH_IPCParcel_Destroy(query);
         OH_IPCParcel_Destroy(reply);
@@ -125,6 +148,10 @@ napi_value WindowState(napi_env env, napi_callback_info)
     napi_set_named_property(env, result, "width", number(env, width));
     napi_set_named_property(env, result, "height", number(env, height));
     napi_set_named_property(env, result, "mode", number(env, mode));
+    napi_set_named_property(env, result, "rssKiB", number(env, rss));
+    napi_set_named_property(env, result, "dropped", number(env, dropped));
+    napi_set_named_property(env, result, "errors", number(env, errors));
+    if (samples) napi_set_named_property(env, result, "samples", samples);
     return result;
 }
 

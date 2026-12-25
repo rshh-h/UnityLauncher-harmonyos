@@ -22,6 +22,7 @@
 #include "steamstub.h"
 #include "guest_api.h"
 #include "game_display.h"
+#include "performance.h"
 
 const char *link_player(const char *dir, so_module **module, up_onload_fn *onload);
 void game_input_poll(void);
@@ -71,6 +72,7 @@ static void record_swap(int ok)
 {
     int64_t end = ticks(CLOCK_MONOTONIC);
     int64_t cpu = ticks(CLOCK_THREAD_CPUTIME_ID);
+    perf_swap(ok, timing.start, end, cpu);
     if (ok && timing.end && timing.start >= timing.end && end >= timing.start &&
         timing.cpu && cpu >= timing.cpu) {
         timing.period_ns += end - timing.end;
@@ -283,7 +285,9 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     snprintf(runtime, sizeof runtime, "%s/libmonoboehm-2.0.so", lib);
     setenv("UA_MONO64_RUNTIME", runtime, 1);
     setenv("UA_UNITY_VERSION", version, 1);
-    if (!dlopen(runtime, RTLD_NOW | RTLD_GLOBAL)) return dlerror();
+    void *mono = dlopen(runtime, RTLD_NOW | RTLD_GLOBAL);
+    if (!mono) return dlerror();
+    perf_observe_gc(mono);
     if (mono64_init(lib, "mono", version, 0) < 0) return "无法启动 Mono 桥";
     // Discord RPC is optional on desktop. Without its client, no presence
     // updates or callbacks are delivered.

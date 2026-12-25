@@ -1,7 +1,9 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { display, LengthMetrics, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import launcher from 'liblauncher.so';
+import launcher, { GameWindowState } from 'liblauncher.so';
+import { columns, LiveMetrics, RecentFrames, RecordHeader, reportLine, rowsOf } from './Performance';
+import { PerformanceHistory, PerformanceOverlay, PerformanceRecord } from './PerformanceRecords';
 import { common } from '@kit.AbilityKit';
 import { importFolder, installedPlayers, loadLibrary, verifySource } from './Library';
 import { runPlan, sessionResult } from './Runtime';
@@ -63,6 +65,18 @@ struct Index {
   private input: GameInput = new GameInput();
   private session: string = '';
   private poll: number = -1;
+  @State private panel: boolean = false;
+  @State private showHistory: boolean = false;
+  @State private recording: boolean = false;
+  @State private finalizing: boolean = false;
+  @State private seconds: number = 0;
+  @State private notice: string = '';
+  @State private live?: LiveMetrics = undefined;
+  private recent: RecentFrames = new RecentFrames();
+  private record?: PerformanceRecord;
+  private foreground: boolean = true;
+  private buildId: string = '';
+  private clearNotice: number = -1;
 
   aboutToAppear(): void {
     this.surface.ready = (id: string, rect: SurfaceRect) => this.startWindow(id, rect);
@@ -156,6 +170,9 @@ struct Index {
         outcome.message + ' · 仅检查引擎，未启动游戏' : outcome.message;
       if (outcome.session) {
         this.session = outcome.session;
+        this.showHistory = false;
+        this.notice = '';
+        this.buildId = current.id;
         const win = await window.getLastWindow(this.context);
         const screen = this.refreshChoices(win);
         this.previousWindow = win.getWindowStatus();
@@ -248,7 +265,105 @@ struct Index {
     }
   }
 
+  private mode(): number {
+    return !this.foreground ? 0 : this.recording ? 2 : this.panel ? 1 : 0;
+  }
+
+  private capture(state: GameWindowState): void {
+    if (!this.mode()) return;
+    const rows = rowsOf(state);
+    if (this.panel) this.live = this.recent.update(state, rows, Date.now());
+    if (this.record) {
+      this.seconds = Math.floor((Date.now() - this.record.started) / 1000);
+      if (this.record.append(state, rows)) this.finishRecord('达到录制上限');
+    }
+  }
+
+  private togglePanel(): void {
+    this.panel = !this.panel;
+    this.recent = new RecentFrames();
+    this.live = undefined;
+    if (!this.recording) launcher.windowState(this.mode());
+  }
+
+  private showNotice(text: string): void {
+    clearTimeout(this.clearNotice);
+    this.notice = text;
+    if (this.gameTitle) {
+      this.clearNotice = setTimeout(() => { if (this.gameTitle) this.notice = ''; }, 6000);
+    }
+  }
+
+  private toggleRecord(): void {
+    if (this.recording) {
+      this.stopRecord('手动停止');
+      return;
+    }
+    try {
+      const params = this.session.split('\n');
+      const header: RecordHeader = { event: 'start', schema: 1, measurement: 'egl_swap_return',
+        started: Date.now(), game: this.gameTitle,
+        build: this.buildId, player: params[2], mode: params[5], system: deviceInfo.osFullName,
+        device: deviceInfo.productModel, size: this.actual, columns };
+      this.record = new PerformanceRecord(this.context.filesDir, header);
+      this.notice = '';
+      this.recording = true;
+      this.seconds = 0;
+      launcher.windowState(2);
+    } catch (e) {
+      this.showNotice('无法开始录制 · ' + (e as Error).message);
+    }
+  }
+
+  private stopRecord(reason: string): void {
+    if (!this.recording) return;
+    this.capture(launcher.windowState(this.panel ? 1 : 0));
+    this.finishRecord(reason);
+  }
+
+  private async finishRecord(reason: string): Promise<void> {
+    const record = this.record;
+    if (!record) return;
+    this.record = undefined;
+    this.recording = false;
+    this.finalizing = true;
+    try {
+      const summary = await record.stop(reason);
+      this.showNotice(reason + ' · ' + reportLine(summary));
+    } catch (e) {
+      this.showNotice('未完成录制 · ' + (e as Error).message);
+    } finally {
+      this.finalizing = false;
+    }
+  }
+
+  private endCapture(reason: string): void {
+    this.panel = false;
+    this.stopRecord(reason);
+    this.live = undefined;
+    this.recent = new RecentFrames();
+  }
+
+  onPageHide(): void {
+    if (this.gameTitle) {
+      if (this.recording) {
+        this.capture(launcher.windowState(0));
+        this.finishRecord('转入后台');
+      } else if (this.panel) {
+        launcher.windowState(0);
+      }
+      this.live = undefined;
+      this.recent = new RecentFrames();
+    }
+    this.foreground = false;
+  }
+
+  onPageShow(): void {
+    this.foreground = true;
+  }
+
   private async returnToLibrary(): Promise<void> {
+    this.endCapture('游戏进程结束');
     this.gameTitle = '';
     this.input.release();
     const win = this.playerWindow;
@@ -283,7 +398,8 @@ struct Index {
     }
     this.focusGame();
     this.poll = setInterval(() => {
-      const state = launcher.windowState();
+      const state = launcher.windowState(this.mode());
+      if (state.status === 1) this.capture(state);
       if (this.changingWindow) return;
       if (state.status !== 1) {
         clearInterval(this.poll);
@@ -298,7 +414,9 @@ struct Index {
 
   aboutToDisappear(): void {
     clearInterval(this.poll);
+    clearTimeout(this.clearNotice);
     if (this.gameTitle) {
+      this.endCapture('关闭窗口');
       launcher.closeWindow();
     }
   }
@@ -307,13 +425,23 @@ struct Index {
   playerBar() {
     Row({ space: 8 }) {
       Text((this.fullscreen ? '' : this.gameTitle + '  ·  ') + this.actual + '  ·  ARM64')
-        .fontSize(this.fullscreen ? 13 : 17).fontColor('#EDF5FF')
+        .fontSize(this.fullscreen ? 13 : 17).fontColor('#EDF5FF').maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '42%' })
         .id('gameInput').focusable(true).defaultFocus(true)
         .onBlur(() => this.input.release())
       if (!this.fullscreen) {
         Blank()
       }
-      Button('退出游戏').focusable(false).onClick(() => { launcher.closeWindow(); })
+      Button(this.panel ? '隐藏性能' : '性能').id('perf-panel').focusable(false)
+        .fontSize(14).height(34).backgroundColor(this.panel ? '#197567' : '#26455E')
+        .onClick(() => this.togglePanel())
+      Button(this.recording ? '停止录制 ' + this.seconds + 's' : '开始录制').id('perf-record')
+        .focusable(false).enabled(!this.finalizing).fontSize(14).height(34)
+        .backgroundColor(this.recording ? '#A63846' : '#26455E').onClick(() => this.toggleRecord())
+      Button('退出游戏').focusable(false).onClick(() => {
+        this.endCapture('退出游戏');
+        launcher.closeWindow();
+      })
         .fontSize(this.fullscreen ? 14 : 16).opacity(this.fullscreen ? 0.65 : 1)
     }.width(this.fullscreen ? 'auto' : '100%').padding(10)
   }
@@ -335,6 +463,15 @@ struct Index {
             const density = this.getUIContext().vp2px(1);
             this.input.mouse(event, density, this.surface.width, this.surface.height);
           })
+          if (this.panel && this.live) {
+            PerformanceOverlay({ metrics: this.live })
+              .position({ x: 12, y: this.fullscreen ? 60 : 12 }).hitTestBehavior(HitTestMode.None)
+          }
+          if (this.notice) {
+            Text(this.notice).fontSize(13).fontColor('#EDF5FF').padding(10).borderRadius(10)
+              .backgroundColor('#DB0C1521').align(Alignment.BottomStart)
+              .position({ x: 12, y: '88%' }).hitTestBehavior(HitTestMode.None)
+          }
           if (this.fullscreen) {
             this.playerBar()
           }
@@ -415,9 +552,17 @@ struct Index {
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
+          Button(this.showHistory ? '收起性能记录' : '性能记录').id('perf-history')
+            .enabled(!this.finalizing).fontSize(15).backgroundColor('#26455E')
+            .onClick(() => { this.showHistory = !this.showHistory; })
         }
         .width('100%')
-
+        if (this.notice) {
+          Text(this.notice).fontSize(14).fontColor('#EDF5FF').width('100%')
+        }
+        if (this.showHistory) {
+          PerformanceHistory()
+        }
         this.displayPanel()
         Row({ space: 12 }) {
           Text('游戏库  ' + this.plans.length)

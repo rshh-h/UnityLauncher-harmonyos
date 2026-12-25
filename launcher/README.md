@@ -61,6 +61,21 @@ python3 tools/stage-player.py 2017.4.40f1 .local/engine-2017.4.40f1 --mono-profi
 
 带 CSteamworks、steam_api 或 steam_api64 的 Mono 游戏可点「原生离线启动」。只有本次子进程向游戏报告 Steam 服务不可用，不会登录、读取或同步云存档。是否继续运行和保存进度由游戏决定。「原生启动」和「原生离线启动」共用游戏库顶部的显示设置。原生进度位于启动器构建目录下的 `User/files`。真机结果和限制见[《茶杯头》记录](../docs/03-windows.md#真机验证-茶杯头)和[四个 Unity 分支的离线实测](../docs/03-windows.md#真机验证-四个-unity-分支的原生离线启动)。
 
+## 性能面板与录制
+
+原生和原生离线游戏共用这套工具。窗口顶栏或全屏右上角点「性能」查看近 5 秒的提交 FPS、1% Low、P99、线程 CPU 和交换时间，以及子进程 RSS。图中显示最近 150 个提交间隔，超过 50 毫秒的点在图顶，文件保留原始值。游戏提交速度可能高于屏幕显示速度。
+
+1. 进入要测试的场景，点「开始录制」。可以关闭面板，录制仍会继续。经过相同路线或复现卡顿后点「停止录制」。退后台和退出会自动结束本段。
+2. 回游戏库点「性能记录」。每段最多 12 万个间隔或一小时，应用保留最近 8 份。点「导出 JSONL」选本地保存位置。文件包含游戏标题、构建标识、设备型号和系统版本，分享前可先检查。
+3. 可在项目根目录复算导出的文件。加上同一次启动产生的 game.log 能按时间核对 300 帧批次。每次重开游戏会覆盖该游戏的 game.log。
+
+```sh
+python3 tools/check-performance.py perf.jsonl --slow-ms 25
+python3 tools/check-performance.py perf.jsonl --render-log game.log
+```
+
+GC 和资源调用可能与画面提交并行，不能加到最慢帧里。具体定义、限制与真机数据见[性能录制方案](../docs/06-performance-recording.md)。
+
 ## Steam 游戏入口
 
 对带 Windows Steam 插件的游戏，先在 HMDeck 登录并安装同版本游戏。点游戏卡片的「Steam 启动」，首次在系统选择器确认「下载/com.hmdeck.app/SteamLinuxARM64/library/steamapps」文件夹。只申请读取权限。启动器核对原件和安装版本后，请 HMDeck 按 AppID 启动游戏。游戏使用 Steam 库中的安装和存档，与原生启动的存档分开。见[实测和限制](../docs/04-comparison.md#按-appid-启动)。

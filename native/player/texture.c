@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include "so_loader.h"
+#include "performance.h"
 
 extern bool upload_color_blocks(GLenum, size_t, size_t, const void *, size_t, const void *,
                                 void (*)(const void *, const unsigned char *));
@@ -86,20 +87,58 @@ static void expand(const struct image *im, GLenum f, GLsizei bytes, const void *
 static void image(GLenum t, GLint level, GLenum f, GLsizei w, GLsizei h, GLint border,
                   GLsizei bytes, const void *src)
 {
+    int64_t start = perf_start();
     GLenum fmt = storage_format(f);
     if (fmt == f) glCompressedTexImage2D(t, level, f, w, h, border, bytes, src);
     else expand(&(struct image){ t, fmt, level, 0, 0, w, h, false }, f, bytes, src);
+    perf_finish(start, PERF_TEXTURE);
 }
 
 static void subimage(GLenum t, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
                      GLenum f, GLsizei bytes, const void *src)
 {
+    int64_t start = perf_start();
     GLenum fmt = storage_format(f);
     if (fmt == f) glCompressedTexSubImage2D(t, level, x, y, w, h, f, bytes, src);
     else expand(&(struct image){ t, fmt, level, x, y, w, h, true }, f, bytes, src);
+    perf_finish(start, PERF_TEXTURE);
+}
+
+static void compile_shader(GLuint id)
+{
+    int64_t start = perf_start();
+    glCompileShader(id);
+    perf_finish(start, PERF_SHADER);
+}
+
+static void link_program(GLuint id)
+{
+    int64_t start = perf_start();
+    glLinkProgram(id);
+    perf_finish(start, PERF_SHADER);
+}
+
+static void upload(GLenum t, GLint level, GLint f, GLsizei w, GLsizei h, GLint border,
+                   GLenum format, GLenum type, const void *src)
+{
+    int64_t start = perf_start();
+    glTexImage2D(t, level, f, w, h, border, format, type, src);
+    perf_finish(start, PERF_TEXTURE);
+}
+
+static void upload_part(GLenum t, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,
+                        GLenum format, GLenum type, const void *src)
+{
+    int64_t start = perf_start();
+    glTexSubImage2D(t, level, x, y, w, h, format, type, src);
+    perf_finish(start, PERF_TEXTURE);
 }
 
 const so_shim texture_shims[] = {
+    {"glCompileShader", (void *)compile_shader},
+    {"glLinkProgram", (void *)link_program},
+    {"glTexImage2D", (void *)upload},
+    {"glTexSubImage2D", (void *)upload_part},
     {"glTexStorage2D", (void *)storage},
     {"glCompressedTexImage2D", (void *)image},
     {"glCompressedTexSubImage2D", (void *)subimage},

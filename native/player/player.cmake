@@ -27,9 +27,9 @@ set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
 target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)
 
 add_library(player SHARED
-    ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c
+    ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c ${CMAKE_CURRENT_LIST_DIR}/performance.c
     ${R}/host/mono64.c ${R}/host/framerate.c ${R}/host/plugstubs.c
-    ${CMAKE_CURRENT_LIST_DIR}/player_session.c
+    ${CMAKE_CURRENT_LIST_DIR}/player_session.c ${CMAKE_CURRENT_LIST_DIR}/performance_probes.c
     ${R}/host/steamstub.c
     ${CMAKE_CURRENT_LIST_DIR}/guest_tls.c
     ${CMAKE_CURRENT_LIST_DIR}/guest_tls.S
@@ -53,6 +53,9 @@ add_library(player SHARED
     ${H}/common/dso_handle_counters.cpp)
 target_include_directories(player PRIVATE "${CMAKE_CURRENT_LIST_DIR}" ${R}/loader/hybris ${R}/media
     ${H}/include ${H}/common ${R}/jni/include ${R}/jni ${R}/loader ${R}/android ${R}/host ${R}/mono64)
+set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/performance_probes.c" PROPERTIES
+    INCLUDE_DIRECTORIES "${ROOT}/.local/mono-build")
+target_link_options(player PRIVATE -Wl,--wrap=AAssetManager_open,--wrap=AAsset_read,--wrap=AAsset_getBuffer)
 target_compile_definitions(player PRIVATE UM_HAVE_MP4=1 _GNU_SOURCE _LARGEFILE64_SOURCE)
 target_compile_options(player PRIVATE -fvisibility=hidden -O2)
 target_link_libraries(player PRIVATE libhilog_ndk.z.so libnative_window.so libipc_capi.so libohaudio.so dl m EGL GLESv3 z)
