@@ -2,12 +2,12 @@
 
 玩家只有 PC 版 Unity 游戏成品。目标是用同一个启动器在鸿蒙 PC 上导入、切换、运行多款游戏，尽量让引擎和游戏逻辑直接在本机处理器上执行，改善实际游玩时的流畅度。
 
-**当前进度**　[鸿蒙 PC 工程](launcher/README.md)只提供 ARM64 原生运行。原生 Steam 只读已合入主线，新包已构建签名，尚未安装。此前真机共导入八款 Windows 游戏，七款能启动 ARM64 Unity 和 Mono，第八款仅通过 ARM64 引擎加载检查。各款验证深度见下文。
+**当前进度**　[鸿蒙 PC 工程](launcher/README.md)只提供 ARM64 原生运行。主线签名包已在 MOR-M2 覆盖安装，通过[原生 Steam 只读与跨游戏切换验证](docs/03-windows.md#主线原生-steam-只读与跨游戏切换)。此前真机共导入八款 Windows 游戏，七款能启动 ARM64 Unity 和 Mono，第八款仅通过 ARM64 引擎加载检查。各款验证深度见下文。
 
 - [原生性能面板与录制](docs/06-performance-recording.md)可在游戏内分别开启。游戏库可浏览最近 8 份摘要并导出逐帧 JSONL。面板显示游戏提交速度，屏幕呈现使用 [SmartPerf](docs/05-performance.md) 单独测量。
 - [原生显示设置](launcher/README.md#原生启动)统一管理全屏、启动分辨率与等比显示。已在[三款游戏真机验证](docs/03-windows.md#真机验证-原生显示)游戏内切换。已用《堆叠大陆》完成[刷新率控制变量测试和动态全屏验证](docs/07-refresh-rate.md)，面板分开显示屏幕 Hz 和游戏提交 FPS。
 - 《空洞骑士》已在国王山道验证[原生移动、跳跃、攻击、退出读档](docs/03-windows.md#真机验证-键鼠与关卡)和[开场视频](docs/03-windows.md#真机验证-播放时钟)。已通过[德特茅斯长椅存档、跨游戏重开和进入遗忘十字路](docs/03-windows.md#真机验证-跨场景存档和失败隔离)，已修复[地面与角色倒影](docs/03-windows.md#真机验证-背景取样方向)。国王山道全屏 1560 × 1040、120 Hz，[渲染线程调度](docs/05-performance.md#渲染线程调度)后三轮各静止 120 秒，平均帧率中位数从 85.77 提升到 119.99 FPS，移动跳跃挥击一轮 119.97 FPS。同场景的[历史性能对照](docs/05-performance.md#国王山道同尺寸对照)保留了三轮原始数据。
-- 《潜水员戴夫》已能读取[转换后的桌面资源](docs/03-windows.md#真机验证-桌面资源目录)。[原生离线启动](docs/03-windows.md#真机验证-戴夫原生离线)能播片头，随后等待 Steam 初始化。匹配版本可选[原生 + Steam 只读](native/steam/README.md)，由配套 HMDeck 提供真实 Steam 会话，游戏在启动器的 ARM64 进程内运行。[此前实验包](docs/03-windows.md#真机验证-戴夫原生-steam-只读)已能读档并推进船上对话。**不能保存新进度。**
+- 《潜水员戴夫》已能读取[转换后的桌面资源](docs/03-windows.md#真机验证-桌面资源目录)。[原生离线启动](docs/03-windows.md#真机验证-戴夫原生离线)能播片头，随后等待 Steam 初始化。匹配版本可选[原生 + Steam 只读](native/steam/README.md)，由配套 HMDeck 提供真实 Steam 会话，游戏在启动器的 ARM64 进程内运行。[主线实测](docs/03-windows.md#主线原生-steam-只读与跨游戏切换)已能读档并推进船上对话。**不能保存新进度。**
 - 《茶杯头》已在[原生离线启动](docs/03-windows.md#真机验证-茶杯头)下验证开场小屋、教学关移动与跳跃射击、进入大地图和重开读档。使用 Unity 2017.4.40f1 运行从 2017.4.9f1 转换的副本。普通原生启动仍缺少旧版 Steam 接口 CSteamworks。
 - [四个 Unity 分支的原生离线验证](docs/03-windows.md#真机验证-四个-unity-分支的原生离线启动)覆盖《史莱姆牧场》2019.4、《渔帆暗涌》2021.3、《堆叠大陆》2022.3 和《Spiritfarer》6000.0。点击「原生离线启动」，使用启动器私有存档。无需向 HMDeck 请求 Steam 会话。
 - [《奥日与精灵意志》](docs/03-windows.md#真机验证-奥日与精灵意志)的 Unity 2018.4.24f1 ARM64 引擎已初始化。Steam 默认版用 Windows x64 IL2CPP 编译游戏逻辑，加载 `GameAssembly.dll` 失败，未进入游戏。
