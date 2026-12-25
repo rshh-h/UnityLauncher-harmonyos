@@ -2,16 +2,18 @@ import { childProcessManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import launcher from 'liblauncher.so';
 import { prepareEngine, prepareManaged, readPackage, stageAssets, stageDesktopData, verifySource } from './Library';
-import { conversionResult, matchesPackage, RuntimePlan } from './RuntimePlan';
-import { runComparison } from './Comparison';
-import { runSteam } from './Steam';
+import { conversionResult, launchesGame, matchesPackage, RuntimePlan } from './RuntimePlan';
+import { requestSteam } from './Steam';
+import { SteamConnection } from './SteamSession';
 
 interface RunResult {
   message: string;
   session?: string;
+  steam?: SteamConnection;
 }
 
-async function launchParams(plan: RuntimePlan, context: common.UIAbilityContext): Promise<string> {
+async function prepareLaunch(plan: RuntimePlan, context: common.UIAbilityContext, message: string,
+  progress: (line: string) => void): Promise<RunResult> {
   const game = plan.game;
   const root = context.filesDir + '/builds/' + game.id;
   const pack = readPackage(root);
@@ -25,7 +27,11 @@ async function launchParams(plan: RuntimePlan, context: common.UIAbilityContext)
   const dir = await prepareEngine(context, plan);
   const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
   fs.closeSync(log);
-  return [dir, root, plan.player!.version, pack.build_id, plan.assetLayout, plan.executionMode].join('\n');
+  const session = [dir, root, plan.player!.version, pack.build_id, plan.assetLayout, plan.executionMode].join('\n');
+  if (plan.executionMode !== 'nativeSteam') return { message, session };
+  progress('正在核对 Steam 安装并等待配套 HMDeck 授权。首次使用请选择 steamapps 目录。');
+  const steam = await requestSteam(context, current);
+  return { message, session, steam };
 }
 
 export function sessionResult(params: string): string {
@@ -38,11 +44,10 @@ export function sessionResult(params: string): string {
     fs.readTextSync(path, { length: limit }) + '\n' + fs.readTextSync(path, { offset: size - limit, length: limit });
   const lines = report.trim().split('\n');
   if (lines.some((s: string) => /DllNotFoundException: (lib)?CSteamworks\b/i.test(s))) {
-    return '原生启动中止 · 游戏调用了旧版 Steam 接口 CSteamworks，鸿蒙 ARM64 进程无法加载 Windows 版插件。';
+    return '游戏需要旧版 CSteamworks 接口。可尝试「原生离线启动」。';
   }
   if (lines.some((s: string) => /DllNotFoundException: (lib)?steam_api(64)?\b/i.test(s))) {
-    return '原生启动中止 · 此次运行需要 Windows 版 Steam 接口。可点「Steam 启动」，' +
-      '通过 HMDeck 运行已安装的版本。两个环境的存档分开保存。';
+    return '游戏需要 Steam 接口。请查看本游戏可用的原生启动选项。';
   }
   const last = lines[lines.length - 1];
   return last.startsWith('END ') ? last.substring(4) : '游戏进程已结束 · ' + last.slice(0, 110);
@@ -51,11 +56,9 @@ export function sessionResult(params: string): string {
 export async function runPlan(plan: RuntimePlan, context: common.UIAbilityContext,
   progress: (line: string) => void): Promise<RunResult> {
   const game = plan.game;
-  const launch = plan.executionMode === 'native' || plan.executionMode === 'offline';
+  const launch = launchesGame(plan.executionMode);
   const mode = launch ? 'assets' : plan.executionMode;
   if (!mode) throw new Error('未选择运行方式。');
-  if (mode === 'steam') return { message: await runSteam(context, game) };
-  if (mode === 'wine') return { message: await runComparison(context, game) };
   const location = mode === 'assets' ? await stageAssets(context, plan) :
     mode === 'player' ? await prepareEngine(context, plan) : await prepareManaged(context, plan);
   const path = context.cacheDir + '/' + mode + '-' + game.id + '.log';
@@ -80,7 +83,7 @@ export async function runPlan(plan: RuntimePlan, context: common.UIAbilityContex
     if (last.startsWith('END ')) {
       const reply = last.substring(4);
       const message = mode === 'assets' ? conversionResult(reply) : reply;
-      if (launch) return { message, session: await launchParams(plan, context) };
+      if (launch) return prepareLaunch(plan, context, message, progress);
       return { message };
     }
     if (!running) {

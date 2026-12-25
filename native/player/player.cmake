@@ -27,7 +27,12 @@ target_include_directories(il2cpp PRIVATE "${R}/mono64" "${CMAKE_CURRENT_LIST_DI
 set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
 target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)
 
+set(STEAM_HEADERS "${ROOT}/.local/steam")
+if(NOT EXISTS "${STEAM_HEADERS}/channel.h")
+    message(FATAL_ERROR "Prepare the paired Steam headers first (see native/steam/README.md)")
+endif()
 add_library(player SHARED
+    ${ROOT}/native/steam/client.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c
     ${CMAKE_CURRENT_LIST_DIR}/refresh.c ${CMAKE_CURRENT_LIST_DIR}/performance.c
     ${R}/host/mono64.c ${T}/host/framerate.c ${R}/host/plugstubs.c
@@ -53,6 +58,9 @@ add_library(player SHARED
     ${H}/common/legacy_properties/properties.c ${H}/common/legacy_properties/cache.c
     ${H}/common/legacy_properties/runtime_cache.c ${H}/properties/hybris_properties.c
     ${H}/common/dso_handle_counters.cpp)
+target_compile_features(player PRIVATE cxx_std_17)
+set_source_files_properties("${ROOT}/native/steam/client.cpp" PROPERTIES
+    INCLUDE_DIRECTORIES "${STEAM_HEADERS};${STEAM_HEADERS}/generated;${STEAM_HEADERS}/win-layout")
 target_include_directories(player PRIVATE "${CMAKE_CURRENT_LIST_DIR}" ${R}/loader/hybris ${R}/media
     ${H}/include ${H}/common ${R}/jni/include ${R}/jni ${R}/loader ${R}/android ${R}/host ${R}/mono64)
 set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/performance_probes.c" PROPERTIES

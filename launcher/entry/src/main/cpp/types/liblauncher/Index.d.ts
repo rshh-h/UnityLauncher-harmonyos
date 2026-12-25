@@ -5,7 +5,7 @@ export interface NativeSystemInfo {
 
 export const getSystemInfo: () => NativeSystemInfo;
 export const isRunning: (pid: number) => boolean;
-export const openWindow: (surface: string, params: string) => number;
+export const openWindow: (surface: string, params: string, steamAppId: number, steamFd: number) => number;
 export const closeWindow: () => number;
 export interface GameWindowState {
   status: number;

@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <time.h>
 #include "session_ipc.h"
+#include "../steam/client.h"
 #include "performance.h"
 #include "refresh.h"
 #include "game_display.h"
@@ -16,6 +17,8 @@
 
 static OHNativeWindow *surface;
 static char *config;
+static uint32_t steam_app;
+static int steam_fd = -1;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
 static atomic_bool closing;
@@ -57,7 +60,7 @@ void game_input_poll(void)
     }
 }
 
-const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close);
+const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close, uint32_t app, int fd);
 
 static int receive(uint32_t cmd, const OHIPCParcel *data, OHIPCParcel *reply, void *user)
 {
@@ -104,6 +107,8 @@ static int receive(uint32_t cmd, const OHIPCParcel *data, OHIPCParcel *reply, vo
         const char *text = OH_IPCParcel_ReadString(data);
         if (text) config = strdup(text);
         rc = OH_NativeWindow_ReadFromParcel((OHIPCParcel *)data, &surface);
+        if (!rc) rc = OH_IPCParcel_ReadUint32(data, &steam_app);
+        if (!rc && steam_app) rc = OH_IPCParcel_ReadFileDescriptor(data, &steam_fd);
         if (!config || !surface || rc) {
             OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "UnityWindow", "Read window failed %{public}d", rc);
             atomic_store(&closing, 1);
@@ -131,9 +136,11 @@ __attribute__((visibility("default"))) void NativeChildProcess_MainProc(void)
     int start = surface && config && !atomic_load(&closing);
     pthread_mutex_unlock(&mutex);
     if (start) {
-        const char *msg = run_game(config, surface, &closing);
+        const char *msg = run_game(config, surface, &closing, steam_app, steam_fd);
+        if (steam_app) steam_native_end();
         OH_LOG_Print(LOG_APP, LOG_INFO, 0, "UnityWindow", "%{public}s", msg);
         fprintf(stderr, "END %s\n", msg);
     }
+    if (steam_fd >= 0) close(steam_fd);
     if (surface) OH_NativeWindow_DestroyNativeWindow(surface);
 }

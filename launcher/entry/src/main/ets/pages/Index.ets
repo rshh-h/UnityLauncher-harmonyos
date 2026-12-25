@@ -5,9 +5,11 @@ import launcher, { GameWindowState } from 'liblauncher.so';
 import { columns, LiveMetrics, RecentFrames, RecordHeader, reportLine, rowsOf } from './Performance';
 import { PerformanceHistory, PerformanceOverlay, PerformanceRecord } from './PerformanceRecords';
 import { common } from '@kit.AbilityKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
 import { importFolder, installedPlayers, loadLibrary, verifySource } from './Library';
 import { runPlan, sessionResult } from './Runtime';
-import { createRuntimePlan, describePlan, Game, Player, RuntimeAction, RuntimePlan } from './RuntimePlan';
+import { createRuntimePlan, describePlan, Game, launchesGame, Player, RuntimeAction, RuntimePlan } from './RuntimePlan';
+import { SteamConnection } from './SteamSession';
 import { GameInput } from './GameInput';
 import { preferences } from '@kit.ArkData';
 import { customSize, dimensions, DisplayChoice, displayChoices, displayPlan, Pixels, requestedHz } from './DisplayPlan';
@@ -64,6 +66,8 @@ struct Index {
   private surface: GameSurface = new GameSurface();
   private input: GameInput = new GameInput();
   private session: string = '';
+  private steam?: SteamConnection;
+  private readOnlySteam: boolean = false;
   private poll: number = -1;
   @State private panel: boolean = false;
   @State private showHistory: boolean = false;
@@ -149,16 +153,15 @@ struct Index {
   private async testGame(game: Game, mode: RuntimeAction): Promise<void> {
     const fullscreen = this.launchFull;
     if (this.resolution === 'custom' && !customSize(this.customWidth, this.customHeight) &&
-      (mode.startsWith('native') || mode === 'offline')) {
+      launchesGame(mode)) {
       this.testedId = game.id;
       this.result = '请在游戏库顶部填写有效的自定义分辨率。';
       return;
     }
     this.testedId = game.id;
     this.testing = true;
-    this.result = mode === 'steam' ? '正在核对 Steam 安装。首次使用请选择 HMDeck 的 steamapps 目录，仅需读取权限。' :
-      mode === 'wine' || mode === 'assets' || mode === 'native' || mode === 'offline' ?
-        '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
+    this.result = mode === 'assets' || launchesGame(mode) ?
+      '正在检查或复制游戏文件，首次准备可能需要几分钟…' : '正在独立进程中检查…';
     try {
       const current = await verifySource(game);
       const plan = createRuntimePlan(current, this.players, mode);
@@ -169,6 +172,8 @@ struct Index {
       this.result = mode === 'player' && current.backend === 'il2cpp' ?
         outcome.message + ' · 仅检查引擎，未启动游戏' : outcome.message;
       if (outcome.session) {
+        this.steam = outcome.steam;
+        this.readOnlySteam = mode === 'nativeSteam';
         this.session = outcome.session;
         this.showHistory = false;
         this.notice = '';
@@ -180,10 +185,11 @@ struct Index {
         this.screenId = screen.id;
         if (fullscreen) await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
         this.fullscreen = fullscreen;
-        this.gameTitle = current.title + (mode === 'offline' ? '（离线）' : '');
+        this.gameTitle = current.title + (mode === 'offline' ? '（离线）' : this.readOnlySteam ? '（Steam 只读）' : '');
       }
     } catch (error) {
-      const prefix = mode === 'steam' ? 'Steam 启动失败' : mode === 'wine' ? '对照启动失败' : '运行检查失败';
+      this.closeSteamDescriptor();
+      const prefix = mode === 'nativeSteam' ? '原生 Steam 会话失败' : '运行检查失败';
       this.result = prefix + ' · ' + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
     } finally {
@@ -191,14 +197,10 @@ struct Index {
     }
   }
 
-  private async openSteamLibrary(game: Game): Promise<void> {
-    this.testedId = game.id;
-    this.result = '请在 HMDeck 游戏库选择「' + game.title + '」，点击「开始游戏」。使用 Steam 安装的版本和存档。';
-    try {
-      await this.context.startAbility({ bundleName: 'com.hmdeck.app', abilityName: 'EntryAbility' });
-    } catch (e) {
-      this.result = '不能打开 HMDeck，请检查是否已安装。' + (e as Error).message;
-    }
+  private closeSteamDescriptor(): void {
+    if (!this.steam) return;
+    fs.closeSync(this.steam.fd);
+    this.steam = undefined;
   }
 
   private checkNative(): void {
@@ -375,6 +377,7 @@ struct Index {
   }
 
   private async returnToLibrary(): Promise<void> {
+    this.closeSteamDescriptor();
     this.endCapture('游戏进程结束');
     this.gameTitle = '';
     this.input.release();
@@ -402,7 +405,8 @@ struct Index {
     const config = [this.session, String(plan.initial.width), String(plan.initial.height),
       String(this.screenId), this.fullscreen ? '1' : '0', this.keepAspect ? '1' : '0',
       plan.modes.map((size: Pixels) => dimensions(size)).join(',')].join('\n');
-    const rc = launcher.openWindow(id, config);
+    const rc = launcher.openWindow(id, config, this.steam?.appId ?? 0, this.steam?.fd ?? -1);
+    this.closeSteamDescriptor();
     if (rc !== 0) {
       this.result = '游戏窗口创建失败 · ' + rc;
       this.returnToLibrary();
@@ -425,6 +429,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.closeSteamDescriptor();
     clearInterval(this.poll);
     clearTimeout(this.clearNotice);
     if (this.gameTitle) {
@@ -436,7 +441,8 @@ struct Index {
   @Builder
   playerBar() {
     Row({ space: 8 }) {
-      Text((this.fullscreen ? '' : this.gameTitle + '  ·  ') + this.actual + '  ·  ARM64')
+      Text((this.readOnlySteam ? '只读，不保存进度  ·  ' : '') +
+        (this.fullscreen ? '' : this.gameTitle + '  ·  ') + this.actual + '  ·  ARM64')
         .fontSize(this.fullscreen ? 13 : 17).fontColor('#EDF5FF').maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '42%' })
         .id('gameInput').focusable(true).defaultFocus(true)
@@ -596,7 +602,8 @@ struct Index {
             Text(plan.game.title).fontWeight(FontWeight.Bold).fontSize(21).fontColor('#F3F8FF')
             Text('Unity ' + plan.game.unity + '  ·  ' + plan.game.backend + '  ·  ' + plan.game.platform + ' ' + plan.game.arch)
               .fontColor('#50E3C2').fontSize(16)
-            Text(plan.game.exe + '  ·  ' + plan.game.managed + ' 个程序集  ·  ' + plan.game.plugins.length + ' 个原生插件')
+            Text(plan.game.exe + '  ·  ' + plan.game.managed + ' 个程序集  ·  ' + plan.game.plugins.length + ' 个原生插件' +
+              (plan.steamPlugins.present ? '（含 Steam）' : ''))
               .fontColor('#C1CFDD').fontSize(14)
             Text('构建标识  ' + (plan.game.build || plan.game.id.substring(0, 16)))
               .fontSize(13).fontColor('#A8BDD2')
@@ -614,17 +621,12 @@ struct Index {
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
                   .onClick(() => this.testGame(plan.game, 'offline'))
               }
-              if (plan.actions.includes('steam')) {
-                Button('Steam 启动')
-                  .id('launch-steam-' + plan.game.id)
+              if (plan.actions.includes('nativeSteam')) {
+                Button('原生 + Steam 只读')
+                  .id('native-steam-' + plan.game.id)
                   .enabled(!this.testing && !this.scanning)
-                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(plan.game, 'steam'))
-                Button('打开 HMDeck')
-                  .id('steam-' + plan.game.id)
-                  .enabled(!this.testing && !this.scanning)
-                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.openSteamLibrary(plan.game))
+                  .fontSize(15).backgroundColor('#126458').fontColor('#E7F8FF')
+                  .onClick(() => this.testGame(plan.game, 'nativeSteam'))
               }
               if (plan.actions.includes('mono')) {
                 Button('检查 Mono')
@@ -650,19 +652,15 @@ struct Index {
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
                   .onClick(() => this.testGame(plan.game, 'assets'))
               }
-              if (plan.actions.includes('wine')) {
-                Button('WineHua 对照运行')
-                  .enabled(!this.testing && !this.scanning)
-                  .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
-                  .onClick(() => this.testGame(plan.game, 'wine'))
-              }
+            }
+            if (plan.actions.includes('nativeSteam')) {
+              Text('原生 Steam 需要配套 HMDeck 授权。只能读取已有进度，无法保存新进度。')
+                .fontSize(14).fontColor('#FFCC9B')
             }
             if (plan.actions.includes('offline')) {
               Text('原生离线启动会告知游戏 Steam 不可用。仅使用本地存档，无云同步和成就。')
                 .fontSize(13).fontColor('#A8BDD2')
             }
-            Text('转换和 WineHua 副本需要额外存储空间。')
-              .fontSize(13).fontColor('#A8BDD2')
             if (this.testedId === plan.game.id) {
               Text(this.result).fontSize(14).lineHeight(21)
                 .fontColor(this.result.startsWith('通过') ? '#50E3C2' : '#FFCC9B')
@@ -671,7 +669,7 @@ struct Index {
           .alignItems(HorizontalAlign.Start)
           .width('100%').padding(22).borderRadius(18).backgroundColor('#132336')
         }, (item: RuntimePlan) => JSON.stringify([item.game.id, item.game.data, item.game.exe, item.game.sourceUri,
-          item.game.hasAddressables, item.game.hasAssetBundles]))
+          item.game.hasAddressables, item.game.hasAssetBundles, item.actions]))
 
         Column() {
           Row({ space: 10 }) {
@@ -715,7 +713,7 @@ struct Index {
         .borderRadius(22)
         .backgroundColor('#132336')
 
-        Text('原生启动使用 ARM64 和独立存档。退出前请先在游戏内保存。HMDeck 与 WineHua 使用各自的运行环境。')
+        Text('资源转换需要额外空间。原生启动和原生离线启动使用独立的本地存档，退出前请在游戏内保存。')
           .fontSize(14)
           .lineHeight(22)
           .fontColor('#A8BDD2')

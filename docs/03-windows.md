@@ -1,6 +1,6 @@
 # Windows 首轮样本记录
 
-2026-12-23。用于[运行架构讨论](02-architecture.md)。两款游戏都有真机导入记录，实际 Windows 运行情况见[兼容层对照](04-comparison.md)。
+2026-12-23。用于[运行架构讨论](02-architecture.md)。两款游戏都有真机导入记录，历史性能记录见[对照归档](04-comparison.md)。
 
 ## A · 空洞骑士
 
@@ -30,7 +30,6 @@
 ## 测试环境和范围
 
 - 设备报告型号 `MOR-M2`，类型 `2in1`，系统 `OpenHarmony-7.0.0.130`，API 26，`aarch64`，内存页 4096 字节。USB 调试可读不代表普通应用拥有同样的文件访问或执行权限。
-- 系统列出 WineHua 1.0.31 和 HMDeck 1.5.206。未启动它们，未确认游戏可用性。
 - 《Stacklands》已从首轮样本移出。此前只读记录为 Unity 2022.3.4f1，带 Mono，`Assembly-CSharp.dll` 仅 8,192 字节，另有 1,380,352 字节的 `GameScripts.dll`。保留这条记录提醒识别工具覆盖多个程序集。
 ## 真机验收 S0
 
@@ -117,7 +116,7 @@ B 首次打包失败。两个扩展包各有 2 GiB 上限，[上游分配代码]
 
 ## 真机验证 原生窗口和首帧
 
-2026-12-23，调试包 SHA-256 为 `217a24d7f351ccb72b147fdb9473cae63d6bb1121bfb9ed6d03a61c75edd71f4`。按 B、A 顺序点击「原生启动」。[启动器](../launcher/entry/src/main/cpp/game_window.cpp)将 ArkUI XComponent 的 OHNativeWindow 经 IPC 发给[播放器子进程](../native/player/game_host.c)。两者均由 Maleoon 935 的 OpenGL ES 3.2 绘制。核对了现场画面和 EGL 调用日志。没有启动 Wine、Box64 或外部游戏客户端。
+2026-12-23，调试包 SHA-256 为 `217a24d7f351ccb72b147fdb9473cae63d6bb1121bfb9ed6d03a61c75edd71f4`。按 B、A 顺序点击「原生启动」。[启动器](../launcher/entry/src/main/cpp/game_window.cpp)将 ArkUI XComponent 的 OHNativeWindow 经 IPC 发给[播放器子进程](../native/player/game_host.c)。两者均由 Maleoon 935 的 OpenGL ES 3.2 绘制。核对了现场画面和 EGL 调用日志。没有启动外部游戏客户端。
 
 | 样本 | 子进程 | Mono 程序集 | 引擎内部调用 | 可见画面 | 成功交换缓冲区次数下限 | 按钮退出 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -141,7 +140,7 @@ B 首次打包失败。两个扩展包各有 2 GiB 上限，[上游分配代码]
 
 ## 真机验证 键鼠与关卡
 
-2026-12-23，MOR-M2，目标为 Windows 版 A，版本 1.5.12620。使用普通键鼠输入，经 ArkUI、[键码转换](../launcher/entry/src/main/ets/pages/GameInput.ets)、异步 IPC 和[子进程事件队列](../native/player/game_ipc.c)送到 Unity。玩家输入不写入日志。游戏运行在 ARM64 Unity 与 Mono JIT 上，仍使用 Maleoon 935 的 OpenGL ES。未运行 Wine 或 Box64。
+2026-12-23，MOR-M2，目标为 Windows 版 A，版本 1.5.12620。使用普通键鼠输入，经 ArkUI、[键码转换](../launcher/entry/src/main/ets/pages/GameInput.ets)、异步 IPC 和[子进程事件队列](../native/player/game_ipc.c)送到 Unity。玩家输入不写入日志。游戏运行在 ARM64 Unity 与 Mono JIT 上，仍使用 Maleoon 935 的 OpenGL ES。
 
 1. 首轮鼠标能选择简体中文并点击「是」。方向键未生效，布局中接收键盘事件的 Stack 没有焦点。改用游戏标题获取焦点，在游戏窗口处理按键。退出按钮仅响应点击。
 2. 调试包 SHA-256 为 `30e7924a088dde947ddaf6c3e25240583145a05a9be6b6d1be825b7b28942fa7`。重新安装后保留了中文，方向键能在开始和选项间切换。选择应用私有存档第 1 槽，创建前四槽均为空。在边界和亮度设置中接受默认值。
@@ -205,7 +204,7 @@ B 首次打包失败。两个扩展包各有 2 GiB 上限，[上游分配代码]
 
 - 默认音频回调每次请求 17832 字节，即 4458 个立体声采样帧。系统过去约 60 秒，Unity 实时时钟为 59.982 秒，音频时钟仅为 4.928 秒。视频输出队列常常已满。关闭 HMDeck 后，25 FPS 视频每帧仍相隔约 480 毫秒。
 - [OHAudio 输出](../native/player/oh_output.h)改用快速模式并按混音块大小请求回调，实测每次 2048 字节即 512 帧。Unity 实时时钟由 114.935 变为 138.918 秒时，音频时钟由 115.296 变为 139.275 秒，两个增量相差 4 毫秒。第一段连续 521 个视频纹理更新的平均间隔为 33.4 毫秒。第二段自动播完后进入国王山道。
-- 复测签名调试包 SHA-256 为 `6c8ae5ba4ab19b0f7c64125c7e88986dcfe134606a21e1108d51673da1359bea`。此包还包含临时的计时诊断和实验性 AAC 解码，均不计入本次时钟修改。两次 AAC 均未交付有效数据。对照数据只说明本机视频时间恢复，不是相对 Wine 的游玩性能结论。
+- 复测签名调试包 SHA-256 为 `6c8ae5ba4ab19b0f7c64125c7e88986dcfe134606a21e1108d51673da1359bea`。此包还包含临时的计时诊断和实验性 AAC 解码，均不计入本次时钟修改。两次 AAC 均未交付有效数据。对照数据只说明本机视频时间恢复。
 
 ## 真机验证 AAC 解码
 
@@ -389,7 +388,7 @@ B 在 22:59–23:08 从下载目录重新生成资源，转换 528 / 560 个着�
 
 ## 真机验证 戴夫原生 Steam 只读
 
-2026-12-24，MOR-M2，OpenHarmony 7.0.0.130，Unity 6000.0.83f1，ARM64 Mono，2090 × 1210。使用「下载/game/Dave the Diver」与 HMDeck 1.5.206 中匹配的 Steam 安装。[本地实验补丁](../native/steam/README.md)独立于默认构建。
+2026-12-24，MOR-M2，OpenHarmony 7.0.0.130，Unity 6000.0.83f1，ARM64 Mono，2090 × 1210。使用「下载/game/Dave the Diver」与 HMDeck 1.5.206 中匹配的 Steam 安装。本节记录当时的独立实验包。[主线已集成只读会话](../native/steam/README.md)，新包尚未做这项真机复测。
 
 **已进中文菜单，从「继续」进入船上，空格能推进对话。不能保存新进度。** 本次游戏进程是启动器的 Native_libplayer1。HMDeck 为真实 Steam 客户端准备兼容环境时运行了辅助程序，游戏本身由 ARM64 播放器运行。
 
@@ -407,7 +406,7 @@ B 在 22:59–23:08 从下载目录重新生成资源，转换 528 / 560 个着�
 
 ## 真机验证 四个 Unity 分支的原生离线启动
 
-2026-12-24，MOR-M2，OpenHarmony 7.0.0.130，Maleoon 935，窗口初始渲染尺寸 2090 × 1210。四个 Windows Mono 版本都选「原生离线启动」，由同一启动器内的匹配版本 ARM64 播放器、鸿蒙 Mono JIT 和 GLES3 运行。设备后台有 Steam 客户端。四个游戏子进程均报告 `Steamworks: offline requested, no Steam session`，没有请求 HMDeck 会话。离线只表示游戏看不到 Steam 服务，个别游戏仍会尝试连接自己的联网服务。未修改 HMDeck，未做 WineHua 对照。
+2026-12-24，MOR-M2，OpenHarmony 7.0.0.130，Maleoon 935，窗口初始渲染尺寸 2090 × 1210。四个 Windows Mono 版本都选「原生离线启动」，由同一启动器内的匹配版本 ARM64 播放器、鸿蒙 Mono JIT 和 GLES3 运行。设备后台有 Steam 客户端。四个游戏子进程均报告 `Steamworks: offline requested, no Steam session`，没有请求 HMDeck 会话。离线只表示游戏看不到 Steam 服务，个别游戏仍会尝试连接自己的联网服务。未修改 HMDeck，未做外部对照。
 
 | 游戏 | Steam 安装目录 | 桌面架构 | 播放器 | 托管程序集 | 资源方式 | 构建目录前缀 |
 | --- | --- | --- | --- | ---: | --- | --- |
@@ -427,7 +426,7 @@ B 在 22:59–23:08 从下载目录重新生成资源，转换 528 / 560 个着�
 
 ### 同包切换
 
-保留此前安装的三个播放器、Steam 只读实验入口及其 IPC。构建时应用 [可选补丁](../native/steam/README.md)，默认源码仍不启用它。复测用的本地签名调试包 SHA-256 为 `b1c86d5e8e03e36bf7f1d19097bc535bd4ee470843be1c1096ac310139e0e14d`。本轮未复测《潜水员戴夫》的真实会话。
+保留此前安装的三个播放器、Steam 只读实验入口及其 IPC。当时的调试包单独应用了只读补丁。复测用的本地签名调试包 SHA-256 为 `b1c86d5e8e03e36bf7f1d19097bc535bd4ee470843be1c1096ac310139e0e14d`。本轮未复测《潜水员戴夫》的真实会话。
 
 1. 进程 6187 复用 Stacklands 转换包。点击「开始新回合」，按默认设置开局，点卡包抽出村民，剩余数量从 5 变成 4。按 Esc 后选择「返回至菜单」，出现「继续回合」。
 2. 进程 11190 进入 Spiritfarer 中文主菜单，按回车进入选档页，选空的第三格和单人玩家。约 50 秒后出现 `FINISHED LOADING LEVEL`，船上能看到角色、猫和摆渡人。按回车将对话从第一句推进到第二句。未验证保存和恢复。
@@ -460,7 +459,7 @@ B 在 22:59–23:08 从下载目录重新生成资源，转换 528 / 560 个着�
 
 ## 真机验证 原生显示
 
-2026-12-25，MOR-M2，3120 × 2080。用相同签名覆盖安装，保留[只读实验入口](../native/steam/README.md)。未运行 HMDeck 或 WineHua 对照。两次覆盖后启动器仍有 8 项游戏，games.json 的 SHA-256 与安装前相同，7 个 User 目录的路径和 inode 均未变。应用私有目录不允许调试 shell 读取内部文件，未逐个核对存档。
+2026-12-25，MOR-M2，3120 × 2080。用相同签名覆盖安装，保留[只读实验入口](../native/steam/README.md)。未运行外部对照。两次覆盖后启动器仍有 8 项游戏，games.json 的 SHA-256 与安装前相同，7 个 User 目录的路径和 inode 均未变。应用私有目录不允许调试 shell 读取内部文件，未逐个核对存档。
 
 首轮调试包 SHA-256 为 `e51a712db297ff40cd29ce4b54be6bec23a799b95444bcb981585a49d3f5d233`。在游戏库选全屏、1920 × 1080，保持宽高比。
 

@@ -43,10 +43,11 @@
 
 | 阶段 | 运行计划如何生效 |
 | --- | --- |
-| 选择操作 | `actions` 控制游戏卡片按钮。执行前再次检查玩家选择的 `executionMode`。检测到 Steam 插件时，可尝试原生离线运行或由 HMDeck 启动。游戏是否依赖在线会话需实测。WineHua 入口限定 Windows x64。两者都需要玩家主动选择 |
+| 选择操作 | `detectSteamPlugins` 只读取 DLL 的名称和架构。`createRuntimePlan` 根据原生运行条件、插件识别结果和可用接口生成 `actions`。玩家明确指定 `executionMode` 后，启动器再次核对原件和操作资格 |
 | 原生运行 | Unity 2019.4、2021.3、2022.3 和 6000.0 正式版 Mono 按完整版本匹配 `players/<版本>`。分别检查引擎、核心模块、默认资源和 Unix 标准库。缺失项显示在游戏卡片上，仍保留具备条件的单项检查 |
 | 独立检查引擎 | Windows IL2CPP 游戏仅按完整版本匹配签名包里的 ARM64 `libunity.so`。匹配后可检查引擎链接和 JNI 注册，游戏自身的 `GameAssembly.dll` 仍需单独解决。跨补丁迁移仅适用于已验证的 Mono 版本组合 |
 | 原生离线启动 | 仅对具备原生运行条件且带 CSteamworks.dll、steam_api.dll 或 steam_api64.dll 的发行版提供单独入口。该次子进程向游戏报告 Steam 不可用，游戏自行决定是否继续。普通启动不注册离线接口 |
+| 原生 + Steam 只读 | 仅开放给已验证的 Windows x64 Mono 构建。通过配套服务取得一次性真实 Steam 会话后开启原生游戏窗口。缺少授权、版本不符或超时均停在游戏库 |
 | 转换与复用 | `assetLayout` 决定归档（`archives → obb`）或桌面目录（`desktop → loose`）。旧记录缺少布局信息时先标为待核对。按源版本、目标播放器版本、脚本后端、架构和布局核对缓存清单，匹配后仍由 Rust 校验就绪记录、包大小和核心库 |
 | 启动游戏 | [运行入口](../launcher/entry/src/main/ets/pages/Runtime.ets)将版本、GLES3、资源模式和复用决定传给[转换子进程](../native/src/prepare.rs)。仅当转换返回成功、原件复查通过且包清单匹配时，原生启动才把同一份计划的布局传给游戏进程 |
 
@@ -76,7 +77,7 @@
 
 **A · 《空洞骑士》**　6000.0.61f1 使用归档资源。通过[键鼠与关卡测试](03-windows.md#真机验证-键鼠与关卡)。
 
-**B · 《潜水员戴夫》**　6000.0.83f1 复用 Mono 路径，根据 Addressables 配置提供[桌面资源目录](03-windows.md#真机验证-桌面路径长度)。通过[主显示器](03-windows.md#真机验证-主显示器)和[单窗口查询](03-windows.md#真机验证-游戏窗口查询)后，普通原生启动缺少匹配的 Steam 接口。[无 Steam 会话的原生实测](03-windows.md#真机验证-戴夫原生离线)已播放 VP8 片头，游戏随后等待 Steam 初始化成功。通过 [HMDeck 按 AppID 启动](04-comparison.md#按-appid-启动)时使用独立的客户端环境和存档。
+**B · 《潜水员戴夫》**　6000.0.83f1 复用 Mono 路径，根据 Addressables 配置提供[桌面资源目录](03-windows.md#真机验证-桌面路径长度)。通过[主显示器](03-windows.md#真机验证-主显示器)和[单窗口查询](03-windows.md#真机验证-游戏窗口查询)后，普通原生启动缺少匹配的 Steam 接口。[无 Steam 会话的原生实测](03-windows.md#真机验证-戴夫原生离线)已播放 VP8 片头，游戏随后等待 Steam 初始化成功。[原生 Steam 只读](../native/steam/README.md)保留相同的播放器和资源准备流程，增加单次会话，允许读档。
 
 ## 通用化方案
 
@@ -116,11 +117,9 @@
 
 ## Steam 会话的边界
 
-按 [Steamworks 初始化说明](https://partner.steamgames.com/doc/sdk/api?l=schinese)，客户端需要为游戏建立运行上下文。B 的 Windows 目录含 steam_api64.dll 和 Steamworks.NET，未发现可供鸿蒙本机进程直接加载的同接口 ARM64 库。默认构建中，使用真实会话的入口由客户端启动已安装的游戏。
+普通原生运行不接入 Steam。离线模式只向当前子进程报告客户端不可用。只读模式由[启动器](../launcher/entry/src/main/ets/pages/Steam.ets)核对安装清单和五个关键文件，向配套 HMDeck 申请本次会话。HMDeck 负责登录与客户端授权，启动器不接收账号凭据，不运行 Windows 游戏。
 
-本地 HMDeck 源码 `b999bf80f2fe` 的 `docs/linux-steam/STEAM_API_BRIDGE.zh-CN.md` 和 `entry/src/main/cpp/linux_steam/steam_bridge` 描述了按游戏会话提供服务的 PE 与 GNU 桥。客户端按启动请求为匹配的游戏进程传递会话信息。独立 HAP 的 ARM64 进程需另行接入。[只读实验](03-windows.md#真机验证-戴夫原生-steam-只读)由两端的可选补丁交接真实会话，允许读档，拒绝写入和删除。原生离线启动不请求该会话。
-
-原生接入需要客户端明确支持由授权启动请求创建的 ARM64 游戏进程，按版本封送实际的接口和回调，游戏退出时结束会话。保留真实的初始化结果。启动器不读取客户端凭据，不生成登录或拥有状态。[输入补丁](04-comparison.md#wine-鼠标指针候选补丁)仅针对兼容运行。
+[会话接收器](../launcher/entry/src/main/ets/pages/SteamSession.ts)检查系统调用方、一次性请求编号及 AppID。[窗口层](../launcher/entry/src/main/cpp/game_window.cpp)把连接描述符单独传给游戏子进程。显示参数和录制头只包含模式名，不携带连接信息。[原生客户端](../native/steam/client.cpp)核实 AppID、订阅与在线状态，拒绝云端写入和删除，游戏退出时释放会话。
 
 ## 播放器选型依据
 

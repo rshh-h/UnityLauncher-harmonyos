@@ -29,10 +29,41 @@ export interface Player {
   bcl: string[];
 }
 
-export type RuntimeAction = 'mono' | 'bridge' | 'player' | 'assets' | 'native' | 'offline' | 'steam' | 'wine';
+export type RuntimeAction = 'mono' | 'bridge' | 'player' | 'assets' | 'native' | 'offline' | 'nativeSteam';
+
+export function launchesGame(mode?: RuntimeAction): boolean {
+  return mode === 'native' || mode === 'offline' || mode === 'nativeSteam';
+}
+
+// Scan facts are independent of the installed player and available launch actions.
+export interface SteamPlugins {
+  present: boolean;
+  api64: boolean;
+}
+
+export function detectSteamPlugins(plugins: Plugin[]): SteamPlugins {
+  let present = false;
+  let api64 = false;
+  for (const plugin of plugins) {
+    const name = plugin.file.replace(/\\/g, '/').split('/').pop()?.toLowerCase();
+    if (name === 'steam_api.dll' || name === 'csteamworks.dll' || name === 'steam_api64.dll') present = true;
+    if (name === 'steam_api64.dll' && plugin.arch === 'x86_64') api64 = true;
+  }
+  return { present, api64 };
+}
+
+// The read-only API and callback layout have only been validated for this build.
+export function steamAppId(game: Game, plugins: SteamPlugins): string | undefined {
+  if (game.build === 'e26e9ca110a74a58b056bb5e0441be91' && game.unity === '6000.0.83f1' &&
+    game.platform === 'Windows' && game.backend === 'mono' && game.arch === 'x86_64' && plugins.api64) {
+    return '1868140';
+  }
+  return undefined;
+}
 
 export interface RuntimePlan {
   game: Game;
+  steamPlugins: SteamPlugins;
   player?: Player;
   assetLayout: 'archives' | 'desktop' | 'pending';
   graphicsApi: 'GLES3';
@@ -84,17 +115,13 @@ function nativeRequirements(game: Game, player: Player | undefined, actions: Run
   if (!missing.length) actions.push('assets');
   if (player.files.includes('libunity.so')) actions.push('player');
   else missing.push('libunity.so');
-  if (!missing.length) {
-    actions.push('native');
-    if (actions.includes('steam') || game.plugins.some((p: Plugin) => /(^|[/\\])CSteamworks\.dll$/i.test(p.file))) {
-      actions.push('offline');
-    }
-  }
+  if (!missing.length) actions.push('native');
   return missing;
 }
 
 export function createRuntimePlan(game: Game, players: Player[], executionMode?: RuntimeAction): RuntimePlan {
   const actions: RuntimeAction[] = [];
+  const steamPlugins = detectSteamPlugins(game.plugins);
   let missing: string[];
   let player: Player | undefined;
   if (!/^[\da-f]{64}$/.test(game.id)) {
@@ -102,25 +129,24 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
   } else if (game.platform !== 'Windows') {
     missing = ['当前仅支持 Windows 发行目录'];
   } else {
-    if (game.plugins.some((p: Plugin) => /(^|[/\\])steam_api(64)?\.dll$/i.test(p.file))) {
-      actions.push('steam');
-    }
-    if (game.arch === 'x86_64' && !/[\\/|]/.test(game.exe)) actions.push('wine');
     player = players.find((p: Player) => p.version === playerVersion(game));
     missing = nativeRequirements(game, player, actions);
+    if (!missing.length && steamPlugins.present) {
+      actions.push('offline');
+      if (steamAppId(game, steamPlugins)) actions.push('nativeSteam');
+    }
   }
   const plan: RuntimePlan = {
-    game, player, actions, executionMode, missingFeatures: missing, graphicsApi: 'GLES3',
+    game, player, steamPlugins, actions, executionMode, missingFeatures: missing, graphicsApi: 'GLES3',
     assetLayout: game.hasAddressables || game.hasAssetBundles ? 'desktop' :
       game.hasAddressables === false && game.hasAssetBundles === false ? 'archives' : 'pending'
   };
   if (executionMode && !actions.includes(executionMode)) {
-    if (executionMode === 'steam') throw new Error('当前发行目录未检测到 Windows Steam 插件。');
-    if (executionMode === 'wine') throw new Error('对照运行需要有效的 Windows x64 主程序。');
+    if (executionMode === 'nativeSteam' && !missing.length) throw new Error('当前发行版本未适配原生 Steam 只读会话。');
     if (executionMode === 'offline' && !missing.length) throw new Error('原生离线启动需要可用的播放器和 Steam 插件。');
     throw new Error(describePlan(plan));
   }
-  if ((executionMode === 'native' || executionMode === 'offline' || executionMode === 'assets') &&
+  if ((launchesGame(executionMode) || executionMode === 'assets') &&
     plan.assetLayout === 'pending') {
     throw new Error('未核对游戏资源布局，请重新扫描。');
   }

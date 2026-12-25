@@ -1,8 +1,12 @@
-import { common } from '@kit.AbilityKit';
+import { common, Want } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { fileIo as fs, fileShare, fileUri, hash, picker } from '@kit.CoreFileKit';
 import { verifyBuild } from './Library';
-import { Game } from './RuntimePlan';
-import { parseInstall, SteamInstall } from './SteamManifest';
+import { detectSteamPlugins, Game, steamAppId } from './RuntimePlan';
+import { parseInstall } from './SteamManifest';
+import { SteamConnection, steamProvider, SteamSession } from './SteamSession';
+
+const session = new SteamSession();
 
 const STEAM_APPS = 'file://docs/storage/Users/currentUser/Download/com.hmdeck.app/SteamLinuxARM64/library/steamapps';
 
@@ -25,41 +29,51 @@ async function steamApps(context: common.UIAbilityContext): Promise<string> {
   return root;
 }
 
-async function findInstall(game: Game, root: string): Promise<SteamInstall> {
-  let install: SteamInstall | undefined = undefined;
-  for (const filename of await fs.listFile(root)) {
-    if (!/^appmanifest_[1-9][0-9]{0,9}\.acf$/.test(filename)) continue;
-    const path = root + '/' + filename;
-    const stat = await fs.lstat(path);
-    if (!stat.isFile() || stat.size > 262144) continue;
-    const item = parseInstall(filename, await fs.readText(path));
-    if (!item) continue;
-    const target = root + '/common/' + item.directory;
-    if (!(await fs.access(target + '/' + game.exe)) || !(await fs.lstat(target)).isDirectory()) continue;
-    if (await hash.hash(target + '/' + game.exe, 'sha256') !== await hash.hash(game.dir + '/' + game.exe, 'sha256')) {
-      continue;
-    }
-    if (install) throw new Error('多份 Steam 安装使用同一主程序，请在 HMDeck 中选择游戏。');
-    install = item;
-  }
-  if (!install) throw new Error('未找到匹配的 Steam 安装。请在 HMDeck 中核对游戏和更新状态。');
+async function verifyInstall(game: Game, root: string, app: string): Promise<string> {
+  const filename = 'appmanifest_' + app + '.acf';
+  const path = root + '/' + filename;
+  const stat = await fs.access(path) ? await fs.lstat(path) : undefined;
+  const install = stat?.isFile() && stat.size <= 262144 ? parseInstall(filename, await fs.readText(path)) : undefined;
+  if (!install || install.appId !== app) throw new Error('未找到完整的同版 Steam 安装，请检查 HMDeck 游戏库。');
   const target = root + '/common/' + install.directory;
-  await verifyBuild(game, target);
-  if (await hash.hash(target + '/UnityPlayer.dll', 'sha256') !==
-      await hash.hash(game.dir + '/UnityPlayer.dll', 'sha256')) {
-    throw new Error('Steam 安装与所选游戏的播放器不同，请先核对版本。');
+  if (!(await fs.lstat(target)).isDirectory()) throw new Error('Steam 安装目录无效。');
+  const installed = await verifyBuild(game, target);
+  const files = ['Managed/Assembly-CSharp.dll', 'Managed/com.rlabrecque.steamworks.net.dll',
+    'Plugins/x86_64/steam_api64.dll'];
+  for (const file of files) {
+    await verifyFile(game.data, installed.data, file);
   }
-  return install;
+  await verifyFile(game.dir, target, 'UnityPlayer.dll');
+  return verifyFile(game.dir, target, game.exe);
 }
 
-export async function runSteam(context: common.UIAbilityContext, game: Game): Promise<string> {
-  const install = await findInstall(game, await steamApps(context));
-  // HMDeck EntryAbility dispatches a numeric app id through its installed library.
-  // The Steam client still owns the launch, entitlement checks and saves.
-  await context.startAbility({
-    bundleName: 'com.hmdeck.app',
+async function verifyFile(source: string, target: string, name: string): Promise<string> {
+  const digest = await hash.hash(source + '/' + name, 'sha256');
+  if (digest !== await hash.hash(target + '/' + name, 'sha256')) {
+    throw new Error('Steam 安装与导入文件不一致 · ' + name);
+  }
+  return digest.toLowerCase();
+}
+
+export function acceptSteam(want: Want): void {
+  const fd = want.fds?.['unity.stream'] ?? -1;
+  if (!session.accept(want.parameters, fd) && fd >= 0) fs.closeSync(fd);
+}
+
+export function cancelSteam(): void {
+  session.cancel('原生 Steam 会话已取消。');
+}
+
+export async function requestSteam(context: common.UIAbilityContext, game: Game): Promise<SteamConnection> {
+  const app = steamAppId(game, detectSteamPlugins(game.plugins));
+  if (!app) throw new Error('当前发行版本未适配原生 Steam 只读会话。');
+  const exe = await verifyInstall(game, await steamApps(context), app);
+  const channel = util.generateRandomUUID().toLowerCase();
+  // HMDeck 1.5.206 uses these two legacy field names for its native session service.
+  return session.request(app, channel, () => context.startAbility({
+    bundleName: steamProvider,
     abilityName: 'EntryAbility',
-    parameters: { 'winehua.mode': 'app', 'winehua.app_id': install.appId }
-  });
-  return '已向 HMDeck 请求启动 Steam 游戏 ' + install.appId + '。请在 Steam 窗口确认结果。';
+    parameters: { 'winehua.mode': 'unity-native', 'winehua.app_id': app,
+      'unity.channel': channel, 'unity.hash': exe }
+  }));
 }

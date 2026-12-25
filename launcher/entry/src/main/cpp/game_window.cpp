@@ -7,6 +7,8 @@
 #include <native_window/external_window.h>
 #include <hilog/log.h>
 #include <atomic>
+#include <unistd.h>
+#include <fcntl.h>
 #include <mutex>
 #include <string>
 
@@ -19,6 +21,15 @@ OHNativeWindow *window;
 std::string params;
 int error;
 bool pending;
+uint32_t steamApp;
+int steamFd = -1;
+
+void releaseSteam()
+{
+    if (steamFd >= 0) close(steamFd);
+    steamFd = -1;
+    steamApp = 0;
+}
 
 void release()
 {
@@ -30,6 +41,7 @@ void release()
     window = nullptr;
     child = nullptr;
     params.clear();
+    releaseSteam();
 }
 
 int send(uint32_t code, OHIPCParcel *parcel)
@@ -61,8 +73,11 @@ void connected(int rc, OHIPCRemoteProxy *proxy)
         auto data = OH_IPCParcel_Create();
         rc = OH_IPCParcel_WriteString(data, params.c_str());
         if (!rc) rc = OH_NativeWindow_WriteToParcel(window, data);
+        if (!rc) rc = OH_IPCParcel_WriteUint32(data, steamApp);
+        if (!rc && steamApp) rc = OH_IPCParcel_WriteFileDescriptor(data, steamFd);
         if (!rc) rc = send(GAME_START, data);
         else OH_IPCParcel_Destroy(data);
+        releaseSteam();
     }
     if (rc) {
         OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "UnityWindow", "IPC error %{public}d", rc);
@@ -90,12 +105,22 @@ napi_value number(napi_env env, int i)
 
 napi_value OpenWindow(napi_env env, napi_callback_info info)
 {
-    napi_value args[2];
-    size_t n = 2;
+    napi_value args[4];
+    size_t n = 4;
     napi_get_cb_info(env, info, &n, args, nullptr, nullptr);
-    if (n != 2) return number(env, -1);
+    uint32_t app = 0;
+    int32_t fd = -1;
+    if (n != 4 || napi_get_value_uint32(env, args[2], &app) != napi_ok ||
+        napi_get_value_int32(env, args[3], &fd) != napi_ok || (app != 0) != (fd >= 0))
+        return number(env, -1);
     std::lock_guard<std::mutex> scope(guard);
     if (pending || child) return number(env, -2);
+    // ArkTS closes its copy on return. Keep one until the asynchronous IPC handoff.
+    if (app) {
+        steamFd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+        if (steamFd < 0) return number(env, -3);
+        steamApp = app;
+    }
     error = 0;
     params = stringArg(env, args[1]);
     auto id = strtoull(stringArg(env, args[0]).c_str(), nullptr, 10);

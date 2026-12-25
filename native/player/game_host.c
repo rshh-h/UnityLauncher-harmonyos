@@ -19,6 +19,7 @@
 #include "mono64.h"
 #include "framerate.h"
 #include "steamstub.h"
+#include "../steam/client.h"
 #include "guest_api.h"
 #include "game_display.h"
 #include "performance.h"
@@ -179,7 +180,8 @@ static const so_shim user_window[] = {
 
 extern const so_shim plugstub_csteamworks[];
 
-const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_request)
+const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_request,
+                     uint32_t steam_app, int steam_fd)
 {
     char *context;
     char *dir = strtok_r(settings, "\n", &context);
@@ -192,7 +194,10 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *surface_h = strtok_r(NULL, "\n", &context);
     char *screen = strtok_r(NULL, "\n", &context);
     if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
-    if (!mode || (strcmp(mode, "native") && strcmp(mode, "offline"))) return "原生启动模式无效";
+    if (!mode || (strcmp(mode, "native") && strcmp(mode, "offline") && strcmp(mode, "nativeSteam")))
+        return "原生启动模式无效";
+    if ((!strcmp(mode, "nativeSteam")) != (steam_app != 0 && steam_fd >= 0))
+        return "Steam 会话与启动模式不匹配";
     int loose = !strcmp(layout, "desktop");
     if (!loose && strcmp(layout, "archives")) return "资源布局无效";
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
@@ -280,7 +285,9 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     android_window_set_native(window);
     android_window_set_size(width, height);
     so_register_fake_lib("user32.dll", user_window);
-    if (!strcmp(mode, "offline")) {
+    if (!strcmp(mode, "nativeSteam")) {
+        if (steam_native_connect(steam_app, steam_fd)) return "无法连接原生 Steam 只读服务";
+    } else if (!strcmp(mode, "offline")) {
         // Explicit per-session choice. Init fails and client accessors return NULL.
         so_register_fake_lib("CSteamworks", plugstub_csteamworks);
         so_register_fake_lib("libCSteamworks.so", plugstub_csteamworks);
