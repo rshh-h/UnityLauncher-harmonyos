@@ -69,6 +69,6 @@ S0 是第一段可单独交付的能力。S1 至 S3 共用相同的样本身份�
 | B01 | 已记录构建、脚本和原生插件证据。游戏显示 A 为 1.5.12620，B 为 v1.0.6.2144.steam | 决定 S0 的真实输入和 S2 的可行路径 |
 | B02 | 已验证 ARM64 Mono JIT、Maleoon 935、A 的游戏逻辑和前台 SmartPerf 采样。B 的原生启动依赖 Steam 接口 | 决定 S1 的运行条件和 S3 能否同口径对照 |
 | B03 | 各选一段可重复的操作。测试同机对照能否跑到相同场景，先记录性能波动 | 确定 S3 的通过标准 |
-| B04 | 若两款最终均为 Mono，保留独立 IL2CPP 样本任务，另行确认时间 | 两款游戏通过不能视作两种后端均已验证 |
+| B04 | [《奥日与精灵意志》Steam 构建 5845748](03-windows.md#真机验证-奥日与精灵意志)已完成 IL2CPP 真机检查。Unity 2018.4.24f1 ARM64 引擎初始化成功，Windows x64 的 `GameAssembly.dll` 加载失败 | 未进入游戏，不计入游玩验收。继续验证 IL2CPP 需要可在鸿蒙 ARM64 上加载的配套游戏逻辑库，再核对引擎绑定、原生插件和实际操作 |
 
-本次检查的开发机是 Apple Silicon Mac，已找到 DevEco Studio、HarmonyOS SDK 26.0.0（API 26）、hdc、Clang 及 ARM64 图形链接库。工程内已准备 Rust 工具链和两个版本的播放器，见[构建与签名](../launcher/README.md)。原始发行目录位于测试 PC 的下载目录。
+本次检查的开发机是 Apple Silicon Mac，已找到 DevEco Studio、HarmonyOS SDK 26.0.0（API 26）、hdc、Clang 及 ARM64 图形链接库。2026-12-24 的本地签名包保留了七套 Mono 游戏使用的播放器，另含一套仅用于独立引擎检查的 2018.4.24f1 播放器，见[构建与签名](../launcher/README.md)。原始发行目录位于测试 PC 的下载目录。
