@@ -15,6 +15,15 @@ export interface DisplayPlan {
   modes: Pixels[];
 }
 
+// A refresh request follows the actual foreground window, independent of recording.
+export function requestedHz(foreground: boolean, full: boolean, supported: number[], current: number): number {
+  if (!foreground || !full) return 0;
+  let best = 0;
+  for (const hz of supported) best = Math.max(best, hz);
+  if (!best) best = current;
+  return best > 60 ? Math.round(best) : 0;
+}
+
 export function dimensions(size: Pixels): string {
   return size.width + 'x' + size.height;
 }

@@ -1,7 +1,6 @@
 #include <native_window/external_window.h>
-#include <native_vsync/native_vsync.h>
+#include "refresh.h"
 #include <qos/qos.h>
-#include <window_manager/oh_display_manager.h>
 #include <GLES3/gl3.h>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -46,8 +45,6 @@ static int load(void *user, const char *name)
 }
 
 static atomic_int frames;
-static OH_NativeVSync *vsync;
-static atomic_bool tick_pending;
 
 // A swap can block in the compositor. Count wall time and the submitting
 // thread's CPU clock separately. Neither measures GPU time or screen FPS.
@@ -90,11 +87,6 @@ static void record_swap(int ok)
     timing.cpu = cpu;
 }
 
-static void on_tick(long long timestamp, void *unused)
-{
-    atomic_store(&tick_pending, 0);
-}
-
 // EGL leaves window depth undefined after a swap. Some players composite
 // offscreen color, clear only stencil, then depth-test their overlay. Give
 // the next frame a far plane without touching the player's offscreen depth.
@@ -121,14 +113,6 @@ static void swapped(void *unused, int ok)
     if (!ok) { fprintf(stderr, "eglSwapBuffers failed\n"); return; }
     reset_window_depth();
     int n = atomic_fetch_add(&frames, 1) + 1;
-    if (vsync && !atomic_exchange(&tick_pending, 1)) {
-        if (OH_NativeVSync_RequestFrame(vsync, on_tick, NULL)) atomic_store(&tick_pending, 0);
-    }
-    if (vsync && (n == 300 || n % 1800 == 0)) {
-        long long period = 0;
-        OH_NativeVSync_GetPeriod(vsync, &period);
-        fprintf(stderr, "NativeVSync period %lld ns\n", period);
-    }
     if (n == 1) {
         // The first successful swap identifies the actual rendering thread.
         QoS_Level before = QOS_DEFAULT, after = QOS_DEFAULT;
@@ -206,7 +190,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *mode = strtok_r(NULL, "\n", &context);
     char *surface_w = strtok_r(NULL, "\n", &context);
     char *surface_h = strtok_r(NULL, "\n", &context);
-    char *preferred_hz = strtok_r(NULL, "\n", &context);
+    char *screen = strtok_r(NULL, "\n", &context);
     if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
     if (!mode || (strcmp(mode, "native") && strcmp(mode, "offline"))) return "原生启动模式无效";
     int loose = !strcmp(layout, "desktop");
@@ -242,7 +226,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *full = strtok_r(NULL, "\n", &context);
     char *fit = strtok_r(NULL, "\n", &context);
     char *modes = strtok_r(NULL, "\n", &context);
-    if (!full || !fit || !modes) return "缺少显示参数";
+    if (!screen || !full || !fit || !modes) return "缺少显示参数";
     game_display.fit = atoi(fit);
     // IPC can still report 0x0 until the launch geometry has been applied.
     int width = atoi(surface_w), height = atoi(surface_h);
@@ -313,21 +297,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     android_set_asset_apk(apk);
     // The imported player data uses desktop vSyncCount and targetFrameRate.
     // Keep Unity's display info and PortMaster's pacing on the same clock.
-    uint32_t hz = 0;
-    if (OH_NativeDisplayManager_GetDefaultDisplayRefreshRate(&hz) != DISPLAY_MANAGER_OK || !hz) {
-        fprintf(stderr, "Display rate unavailable, assuming 60 Hz\n");
-        hz = 60;
-    }
-    int max_hz = preferred_hz ? atoi(preferred_hz) : 0;
-    if (max_hz > 60) {
-        vsync = OH_NativeVSync_Create("UnityPlayer", sizeof("UnityPlayer") - 1);
-        if (vsync) {
-            OH_NativeVSync_ExpectedRateRange range = {60, max_hz, max_hz};
-            int rc = OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range);
-            fprintf(stderr, "NativeVSync requested %d Hz, rc=%d\n", max_hz, rc);
-            if (!rc) hz = max_hz;
-        }
-    }
+    int hz = refresh_start(atoi(screen));
     struct pixels initial = {width, height};
     atomic_store(&game_display.size, initial);
     atomic_store(&game_display.mode, atoi(full) ? 1 : 3);
@@ -352,7 +322,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         .language = "zh", .country = "CN", .cpu_count = (int)sysconf(_SC_NPROCESSORS_ONLN),
         .total_mem = (int64_t)sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGESIZE),
         .audio_sample_rate = 48000, .audio_frames_per_buffer = 512,
-        .on_load_library = load, .on_frame = framerate_frame,
+        .on_load_library = load, .on_frame = refresh_frame,
         .libunity_onload = onload, .native_window = android_window_get()
     };
     if (!ALooper_prepare(0)) return "创建 UI 事件循环失败";
@@ -374,13 +344,14 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
             audio_seen = 1;
             fprintf(stderr, "OHAudio received non-silent PCM\n");
         }
+        refresh_poll(ticks(CLOCK_MONOTONIC) / 1000000, atomic_load(&frames));
         game_input_poll();
         up_poll();
         usleep(4000);
     }
     // The OHOS port of up_quit joins UnityMain before it returns.
+    refresh_stop();
     up_quit();
     game_window = NULL;
-    if (vsync) OH_NativeVSync_Destroy(vsync);
     return atomic_load(&frames) ? "已结束 Unity 会话" : "播放器在提交画面前结束";
 }

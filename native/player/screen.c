@@ -29,6 +29,7 @@ __attribute__((visibility("default")))
 void oh_configure_screen(struct game_display *state, const char *list, int hz, int unity2017)
 {
     display = state;
+    atomic_store(&display->hz, hz);
     legacy = unity2017;
     int capacity = 1;
     for (const char *p = list; *p; ++p) if (*p == ',') ++capacity;
@@ -73,7 +74,7 @@ static void current_resolution(void *out)
 {
     // The players with a by-reference RefreshRate register SetResolution_Injected.
     // Older players supply exactly three integers, including an integer Hz value.
-    struct resolution current = {atomic_load(&display->size), modes[0].hz, 1};
+    struct resolution current = {atomic_load(&display->size), atomic_load(&display->hz), 1};
     memcpy(out, &current, original_injected ? 16 : 12);
 }
 

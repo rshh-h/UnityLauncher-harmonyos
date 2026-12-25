@@ -12,11 +12,12 @@ export interface GameWindowState {
   width: number;
   height: number;
   mode: number;
+  displayHz: number;
   rssKiB: number;
   dropped: number;
   errors: number;
   samples?: Float64Array;
 }
-export const windowState: (capture: number) => GameWindowState;
+export const windowState: (capture: number, screenId: number, targetHz: number) => GameWindowState;
 export const sendInput: (mouse: number, action: number, code: number, x: number, y: number, viewWidth?: number, viewHeight?: number) => number;
 export const scanLibrary: (directory: string) => string;

@@ -10,6 +10,7 @@
 #include <time.h>
 #include "session_ipc.h"
 #include "performance.h"
+#include "refresh.h"
 #include "game_display.h"
 #include "unityplayer.h"
 
@@ -69,8 +70,12 @@ static int receive(uint32_t cmd, const OHIPCParcel *data, OHIPCParcel *reply, vo
         OH_IPCParcel_WriteInt32(reply, size.width);
         OH_IPCParcel_WriteInt32(reply, size.height);
         OH_IPCParcel_WriteInt32(reply, atomic_load(&game_display.mode));
-        int32_t mode = 0;
+        int32_t mode = 0, screen = 0, target = 0;
         OH_IPCParcel_ReadInt32(data, &mode);
+        OH_IPCParcel_ReadInt32(data, &screen);
+        OH_IPCParcel_ReadInt32(data, &target);
+        refresh_request(screen, target);
+        OH_IPCParcel_WriteInt32(reply, refresh_measured());
         struct perf_batch batch;
         perf_collect(mode, &batch);
         OH_IPCParcel_WriteInt32(reply, batch.rss_kib);

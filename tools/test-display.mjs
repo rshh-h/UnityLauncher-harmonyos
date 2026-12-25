@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { displayChoices, dimensions, displayPlan, customSize } from '../launcher/entry/src/main/ets/pages/DisplayPlan.ts';
+import { displayChoices, dimensions, displayPlan, customSize, requestedHz } from '../launcher/entry/src/main/ets/pages/DisplayPlan.ts';
 
 const screen = { width: 3120, height: 2080 };
 const surface = { width: 2090, height: 1210 };
@@ -39,4 +39,15 @@ test('自定义模式同时出现在 Unity 列表，拒绝非法尺寸', () => {
     assert.equal(customSize('800', value), undefined);
   }
   assert.throws(() => displayPlan(choices, 'custom', undefined, surface, true));
+});
+
+test('只在前台全屏申请高刷，按所在屏幕最高档选择', () => {
+  const modes = [90, 144, 60, 120];
+  assert.equal(requestedHz(true, false, modes, 60), 0);
+  assert.equal(requestedHz(true, true, modes, 60), 144);
+  assert.equal(requestedHz(false, true, modes, 144), 0);
+  assert.equal(requestedHz(true, true, modes, 144), 144);
+  assert.equal(requestedHz(true, true, [30, 60], 60), 0);
+  assert.equal(requestedHz(true, true, [], 90), 90);
+  assert.equal(requestedHz(true, true, [], 0), 0);
 });

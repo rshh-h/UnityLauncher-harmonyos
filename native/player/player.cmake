@@ -8,6 +8,7 @@ set(T "${CMAKE_CURRENT_BINARY_DIR}/portmaster")
 set(patch "${CMAKE_CURRENT_LIST_DIR}/portmaster-ohos.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
 foreach(f loader/so_loader.c loader/hybris_compat.c jni/fakejni.c jni/unityplayer.c
+          jni/up_android.c host/framerate.c
           mono64/il2cpp_mono.c android/egl_glue.c android/native_window.c android/opensles.c media/um_codec.c
           thirdparty/libhybris/hybris/common/hooks.c)
     configure_file("${R}/${f}" "${T}/${f}" COPYONLY)
@@ -27,8 +28,9 @@ set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
 target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)
 
 add_library(player SHARED
-    ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c ${CMAKE_CURRENT_LIST_DIR}/performance.c
-    ${R}/host/mono64.c ${R}/host/framerate.c ${R}/host/plugstubs.c
+    ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c
+    ${CMAKE_CURRENT_LIST_DIR}/refresh.c ${CMAKE_CURRENT_LIST_DIR}/performance.c
+    ${R}/host/mono64.c ${T}/host/framerate.c ${R}/host/plugstubs.c
     ${CMAKE_CURRENT_LIST_DIR}/player_session.c ${CMAKE_CURRENT_LIST_DIR}/performance_probes.c
     ${R}/host/steamstub.c
     ${CMAKE_CURRENT_LIST_DIR}/guest_tls.c
@@ -36,7 +38,7 @@ add_library(player SHARED
     ${T}/loader/so_loader.c ${T}/loader/hybris_compat.c
     ${R}/loader/relayout.c ${R}/loader/eglproc.c ${R}/loader/fastclock.c ${R}/loader/bionic_setjmp.S
     ${T}/jni/fakejni.c ${T}/jni/unityplayer.c
-    ${R}/jni/up_android.c ${R}/jni/up_input.c ${R}/jni/up_softinput.c ${R}/jni/up_media.c
+    ${T}/jni/up_android.c ${R}/jni/up_input.c ${R}/jni/up_softinput.c ${R}/jni/up_media.c
     ${R}/jni/up_fmod.c ${R}/jni/up_http.c ${R}/jni/up_legacy.c ${R}/jni/up_services.c
     ${R}/jni/up_tls.c ${R}/jni/up_unity6.c
     ${R}/android/shim_tables.c ${T}/android/opensles.c

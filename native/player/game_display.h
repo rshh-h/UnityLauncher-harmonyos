@@ -6,6 +6,7 @@ struct pixels { int32_t width, height; };
 struct game_display {
     _Atomic(struct pixels) size;  // Only update after the native buffer accepts the change.
     atomic_int mode;             // Unity FullScreenMode: 1 borderless, 3 windowed
+    atomic_int hz;               // current Unity display clock
     int fit;
 };
 extern struct game_display game_display;

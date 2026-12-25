@@ -48,6 +48,8 @@ python3 tools/measure.py com.yiyi.unitylauncher run.json --label '国王山道�
 
 ## 原生全屏刷新率
 
+以下是早期全屏启动的测量。运行中切换全屏、退后台、屏幕实测与 Unity 节奏调整见[刷新率管理及对照验证](07-refresh-rate.md)。
+
 2026-12-23 23:12，原生调试签名包 `29469a5020c61b196a9d57feb1605d3e39dd57ba98370f17174958d9a09d5be0`，进程 38072，使用修正背景取样后的资源。从第 1 槽进入国王山道，等角色起身、生命值显示完毕，站在与全屏对照相同的位置。全程只采帧时间。
 
 全屏启动时，[ArkUI](../launcher/entry/src/main/ets/pages/Index.ets)传入窗口所在屏幕支持的最高刷新率。[游戏子进程](../native/player/game_host.c)在每次成功提交画面后申请下一次 NativeVSync 回调，同一时间至多保留一个请求。调试时修改窗口来源、在 ArkUI 主进程调用 displaySync 后仍观察到 60 Hz。改在实际绘制的子进程请求 60–120 Hz 后，收到约 8.33 毫秒的刷新周期。浮窗沿用原规则。

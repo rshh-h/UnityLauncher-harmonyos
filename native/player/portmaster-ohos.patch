@@ -586,3 +586,18 @@
 +        struct pixels size = {bw, bh};
 +        atomic_store(&game_display.size, size);
 +    }
+--- a/host/framerate.c
++++ b/host/framerate.c
+@@ -173,0 +174,2 @@
++void oh_framerate_set_hz(int hz) { g_hz = hz; }
++
+--- a/jni/up_android.c
++++ b/jni/up_android.c
+@@ -9,0 +10 @@
++#include "android_shims.h"
+@@ -562 +563 @@
+-H(disp_refresh) { return fj_f(UPC.refresh_rate); }
++H(disp_refresh) { return fj_f((float)(1e9 / android_vsync_period_ns())); }
+@@ -1114 +1115 @@
+-H(disp_deadline)   { return fj_j((jlong)(1e9 / UPC.refresh_rate)); }
++H(disp_deadline)   { return fj_j((jlong)android_vsync_period_ns()); }

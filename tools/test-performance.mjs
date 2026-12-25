@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FrameStats, RecentFrames, readRecord, rowsOf, evidence } from '../launcher/entry/src/main/ets/pages/Performance.ts';
 
-const batch = { width: 800, height: 600, rssKiB: -1, dropped: 0, errors: 0 };
+const batch = { width: 800, height: 600, displayHz: 60, rssKiB: -1, dropped: 0, errors: 0 };
 const frame = (dt, end = dt) => [end, dt, 2000, 4000, 3000, 1000, -1, 5000];
 test('全段使用累计时间，1% Low 使用最慢 1% 的平均间隔', () => {
   const s = new FrameStats();
@@ -42,4 +42,13 @@ test('历史只读首尾，残缺行不能生成完整报告', () => {
     assert.equal(item.header.game, '测试');
     assert.equal(item.end, undefined);
   }
+});
+
+test('面板独立报告系统刷新率和提交速率，读取失败不沿用旧值', () => {
+  const live = new RecentFrames();
+  const m = live.update(batch, [frame(8400)], 100);
+  assert.equal(m.displayHz, 60);
+  assert.ok(m.summary.fps > 119);
+  assert.equal(live.update({ ...batch, displayHz: 120 }, [], 350).displayHz, 120);
+  assert.equal(live.update({ ...batch, displayHz: 0 }, [], 600).displayHz, 0);
 });

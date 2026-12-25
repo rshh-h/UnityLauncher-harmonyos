@@ -109,20 +109,26 @@ napi_value OpenWindow(napi_env env, napi_callback_info info)
 napi_value WindowState(napi_env env, napi_callback_info info)
 {
     int32_t request = 0, rss = -1, dropped = 0, errors = 0, count = 0;
-    napi_value arg, samples = nullptr;
-    size_t n = 1;
-    napi_get_cb_info(env, info, &n, &arg, nullptr, nullptr);
-    if (n) napi_get_value_int32(env, arg, &request);
+    int32_t screen = 0, target = 0, displayHz = 0;
+    napi_value args[3], samples = nullptr;
+    size_t n = 3;
+    napi_get_cb_info(env, info, &n, args, nullptr, nullptr);
+    if (n) napi_get_value_int32(env, args[0], &request);
+    if (n > 1) napi_get_value_int32(env, args[1], &screen);
+    if (n > 2) napi_get_value_int32(env, args[2], &target);
     std::lock_guard<std::mutex> scope(guard);
     if (child && (dead.load() || OH_IPCRemoteProxy_IsRemoteDead(child))) release();
     int32_t width = 0, height = 0, mode = 0;
     if (child) {
         OHIPCParcel *query = OH_IPCParcel_Create(), *reply = OH_IPCParcel_Create();
         OH_IPCParcel_WriteInt32(query, request);
+        OH_IPCParcel_WriteInt32(query, screen);
+        OH_IPCParcel_WriteInt32(query, target);
         if (!OH_IPCRemoteProxy_SendRequest(child, GAME_DISPLAY, query, reply, nullptr)) {
             OH_IPCParcel_ReadInt32(reply, &width);
             OH_IPCParcel_ReadInt32(reply, &height);
             OH_IPCParcel_ReadInt32(reply, &mode);
+            OH_IPCParcel_ReadInt32(reply, &displayHz);
             OH_IPCParcel_ReadInt32(reply, &rss);
             OH_IPCParcel_ReadInt32(reply, &dropped);
             OH_IPCParcel_ReadInt32(reply, &errors);
@@ -148,6 +154,7 @@ napi_value WindowState(napi_env env, napi_callback_info info)
     napi_set_named_property(env, result, "width", number(env, width));
     napi_set_named_property(env, result, "height", number(env, height));
     napi_set_named_property(env, result, "mode", number(env, mode));
+    napi_set_named_property(env, result, "displayHz", number(env, displayHz));
     napi_set_named_property(env, result, "rssKiB", number(env, rss));
     napi_set_named_property(env, result, "dropped", number(env, dropped));
     napi_set_named_property(env, result, "errors", number(env, errors));

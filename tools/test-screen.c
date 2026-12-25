@@ -63,5 +63,8 @@ int main(void)
     struct array_view view;
     injected_modes(&view);
     assert(view.size == 2 && view.flags == 1 && !memcmp(view.data, v16, sizeof v16));
+    atomic_store(&state.hz, 90);
+    current_resolution(current);
+    assert(current[0] == 800 && current[1] == 600 && current[2] == 90 && current[3] == 1);
     free(modes);
 }

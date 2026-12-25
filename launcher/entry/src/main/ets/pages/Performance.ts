@@ -6,6 +6,7 @@ export const frameLimit: number = 120000;
 export interface FrameBatch {
   width: number;
   height: number;
+  displayHz: number;
   rssKiB: number;
   dropped: number;
   errors: number;
@@ -92,6 +93,7 @@ export function rowsOf(batch: FrameBatch): number[][] {
 
 export interface LiveMetrics {
   summary: FrameReport;
+  displayHz: number;
   rss: number;
   points: number[][];
 }
@@ -122,7 +124,7 @@ export class RecentFrames {
     for (let i = start; i < this.rows.length; i++) {
       points.push([(i - start) * 1.6, 44 - Math.min(1, this.rows[i][1] / 50000) * 44]);
     }
-    return { summary: stats.report(), rss: now - this.lastRss > 2500 ? -1 : this.rss, points };
+    return { summary: stats.report(), displayHz: batch.displayHz, rss: now - this.lastRss > 2500 ? -1 : this.rss, points };
   }
 }
 

@@ -10,7 +10,7 @@ import { runPlan, sessionResult } from './Runtime';
 import { createRuntimePlan, describePlan, Game, Player, RuntimeAction, RuntimePlan } from './RuntimePlan';
 import { GameInput } from './GameInput';
 import { preferences } from '@kit.ArkData';
-import { customSize, dimensions, DisplayChoice, displayChoices, displayPlan, Pixels } from './DisplayPlan';
+import { customSize, dimensions, DisplayChoice, displayChoices, displayPlan, Pixels, requestedHz } from './DisplayPlan';
 
 class GameSurface extends XComponentController {
   private started: boolean = false;
@@ -51,7 +51,7 @@ struct Index {
   @State private fullscreen: boolean = false;
   private previousWindow: window.WindowStatusType = window.WindowStatusType.UNDEFINED;
   private playerWindow?: window.Window;
-  private preferredHz: number = 0;
+  private screenId: number = 0;
   private readonly settings: preferences.Preferences = preferences.getPreferencesSync(this.context, { name: 'display' });
   @State private choices: DisplayChoice[] = displayChoices(display.getDefaultDisplaySync());
   @State private resolution: string = 'auto';
@@ -177,11 +177,8 @@ struct Index {
         const screen = this.refreshChoices(win);
         this.previousWindow = win.getWindowStatus();
         this.playerWindow = win;
-        if (fullscreen) {
-          await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
-          const modes = screen.supportedRefreshRates ?? [];
-          this.preferredHz = modes.length ? modes[modes.length - 1] : screen.refreshRate;
-        }
+        this.screenId = screen.id;
+        if (fullscreen) await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
         this.fullscreen = fullscreen;
         this.gameTitle = current.title + (mode === 'offline' ? '（离线）' : '');
       }
@@ -269,6 +266,22 @@ struct Index {
     return !this.foreground ? 0 : this.recording ? 2 : this.panel ? 1 : 0;
   }
 
+  private windowState(capture: number, visible: boolean = this.foreground): GameWindowState {
+    let target = 0;
+    if (visible && this.playerWindow) {
+      try {
+        this.screenId = this.playerWindow.getWindowProperties().displayId ?? this.screenId;
+        if (this.fullscreen) {
+          const screen = display.getDisplayByIdSync(this.screenId);
+          target = requestedHz(visible, this.fullscreen, screen.supportedRefreshRates ?? [], screen.refreshRate);
+        }
+      } catch (error) {
+        hilog.warn(0, 'Launcher', 'Display unavailable %{public}s', (error as Error).message);
+      }
+    }
+    return launcher.windowState(capture, this.screenId, target);
+  }
+
   private capture(state: GameWindowState): void {
     if (!this.mode()) return;
     const rows = rowsOf(state);
@@ -283,7 +296,7 @@ struct Index {
     this.panel = !this.panel;
     this.recent = new RecentFrames();
     this.live = undefined;
-    if (!this.recording) launcher.windowState(this.mode());
+    if (!this.recording) this.windowState(this.mode());
   }
 
   private showNotice(text: string): void {
@@ -309,7 +322,7 @@ struct Index {
       this.notice = '';
       this.recording = true;
       this.seconds = 0;
-      launcher.windowState(2);
+      this.windowState(2);
     } catch (e) {
       this.showNotice('无法开始录制 · ' + (e as Error).message);
     }
@@ -317,7 +330,7 @@ struct Index {
 
   private stopRecord(reason: string): void {
     if (!this.recording) return;
-    this.capture(launcher.windowState(this.panel ? 1 : 0));
+    this.capture(this.windowState(this.panel ? 1 : 0));
     this.finishRecord(reason);
   }
 
@@ -346,11 +359,10 @@ struct Index {
 
   onPageHide(): void {
     if (this.gameTitle) {
+      const state = this.windowState(0, false);
       if (this.recording) {
-        this.capture(launcher.windowState(0));
+        this.capture(state);
         this.finishRecord('转入后台');
-      } else if (this.panel) {
-        launcher.windowState(0);
       }
       this.live = undefined;
       this.recent = new RecentFrames();
@@ -388,7 +400,7 @@ struct Index {
       surface, this.fullscreen);
     this.actual = dimensions(plan.initial);
     const config = [this.session, String(plan.initial.width), String(plan.initial.height),
-      String(this.fullscreen ? this.preferredHz : 0), this.fullscreen ? '1' : '0', this.keepAspect ? '1' : '0',
+      String(this.screenId), this.fullscreen ? '1' : '0', this.keepAspect ? '1' : '0',
       plan.modes.map((size: Pixels) => dimensions(size)).join(',')].join('\n');
     const rc = launcher.openWindow(id, config);
     if (rc !== 0) {
@@ -398,7 +410,7 @@ struct Index {
     }
     this.focusGame();
     this.poll = setInterval(() => {
-      const state = launcher.windowState(this.mode());
+      const state = this.windowState(this.mode());
       if (state.status === 1) this.capture(state);
       if (this.changingWindow) return;
       if (state.status !== 1) {

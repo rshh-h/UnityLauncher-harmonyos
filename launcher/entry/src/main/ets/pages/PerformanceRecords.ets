@@ -27,6 +27,7 @@ interface SampleEvent {
   time: number;
   width: number;
   height: number;
+  displayHz: number;
   rssKiB: number;
   dropped: number;
   errors: number;
@@ -78,7 +79,8 @@ export class PerformanceRecord {
     const kept = rows.slice(0, frameLimit - this.stats.count);
     this.stats.add(batch, kept);
     const event: SampleEvent = { event: 'frames', time: Date.now(), width: batch.width,
-      height: batch.height, rssKiB: batch.rssKiB, dropped: batch.dropped, errors: batch.errors, rows: kept };
+      height: batch.height, displayHz: batch.displayHz, rssKiB: batch.rssKiB,
+      dropped: batch.dropped, errors: batch.errors, rows: kept };
     this.enqueue(JSON.stringify(event));
     return this.stats.count >= frameLimit || Date.now() - this.started >= 3600000 || !!this.failure;
   }
@@ -117,7 +119,8 @@ export struct PerformanceOverlay {
           .fontSize(12).fontColor('#A8BDD2')
         Text('线程 CPU ' + this.metrics.summary.cpu.toFixed(2) + ' ms    交换 ' +
           this.metrics.summary.swap.toFixed(2) + ' ms').fontSize(13).fontColor('#EDF5FF')
-        Text('游戏 RSS  ' + memory(this.metrics.rss)).fontSize(13).fontColor('#EDF5FF')
+        Text('屏幕 ' + (this.metrics.displayHz > 0 ? this.metrics.displayHz + ' Hz' : '—') +
+          '    游戏 RSS ' + memory(this.metrics.rss)).fontSize(13).fontColor('#EDF5FF')
       } else {
         Text('等待画面提交…').fontSize(14).fontColor('#EDF5FF')
       }
