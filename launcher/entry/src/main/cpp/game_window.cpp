@@ -108,23 +108,40 @@ napi_value WindowState(napi_env env, napi_callback_info)
 {
     std::lock_guard<std::mutex> scope(guard);
     if (child && (dead.load() || OH_IPCRemoteProxy_IsRemoteDead(child))) release();
-    return number(env, error ? -1 : (pending || child ? 1 : 0));
+    int32_t width = 0, height = 0, mode = 0;
+    if (child) {
+        OHIPCParcel *query = OH_IPCParcel_Create(), *reply = OH_IPCParcel_Create();
+        if (!OH_IPCRemoteProxy_SendRequest(child, GAME_DISPLAY, query, reply, nullptr)) {
+            OH_IPCParcel_ReadInt32(reply, &width);
+            OH_IPCParcel_ReadInt32(reply, &height);
+            OH_IPCParcel_ReadInt32(reply, &mode);
+        }
+        OH_IPCParcel_Destroy(query);
+        OH_IPCParcel_Destroy(reply);
+    }
+    napi_value result;
+    napi_create_object(env, &result);
+    napi_set_named_property(env, result, "status", number(env, error ? -1 : (pending || child ? 1 : 0)));
+    napi_set_named_property(env, result, "width", number(env, width));
+    napi_set_named_property(env, result, "height", number(env, height));
+    napi_set_named_property(env, result, "mode", number(env, mode));
+    return result;
 }
 
 napi_value SendInput(napi_env env, napi_callback_info info)
 {
-    napi_value args[5];
-    size_t n = 5;
+    napi_value args[7];
+    size_t n = 7;
     napi_get_cb_info(env, info, &n, args, nullptr, nullptr);
-    int32_t values[5];
-    if (n != 5) return number(env, -1);
-    for (int i = 0; i < 5; i++) {
+    int32_t values[7];
+    if (n != 5 && n != 7) return number(env, -1);
+    for (size_t i = 0; i < n; i++) {
         if (napi_get_value_int32(env, args[i], &values[i]) != napi_ok) return number(env, -1);
     }
     std::lock_guard<std::mutex> scope(guard);
     if (!child || dead.load()) return number(env, -1);
     OHIPCParcel *parcel = OH_IPCParcel_Create();
-    for (int i = 1; i < 5; ++i) OH_IPCParcel_WriteInt32(parcel, values[i]);
+    for (size_t i = 1; i < n; ++i) OH_IPCParcel_WriteInt32(parcel, values[i]);
     OH_IPC_MessageOption option{OH_IPC_REQUEST_MODE_ASYNC, 0, nullptr};
     int rc = OH_IPCRemoteProxy_SendRequest(child, values[0] ? GAME_MOUSE : GAME_KEY, parcel, nullptr, &option);
     OH_IPCParcel_Destroy(parcel);

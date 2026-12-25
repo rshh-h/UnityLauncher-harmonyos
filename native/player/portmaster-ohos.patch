@@ -570,9 +570,10 @@
 -    HOOK_TO(scandirat64, _hybris_hook_scandirat),
 --- a/android/native_window.c
 +++ b/android/native_window.c
-@@ -13,0 +14 @@
+@@ -13,0 +14,2 @@
 +#include <native_window/external_window.h>
-@@ -195,0 +197,10 @@
++#include "game_display.h"
+@@ -195,0 +198,12 @@
 +    if (w == &g_win && w->native && (width != w->buf_width || height != w->buf_height)) {
 +        int bw = width ? width : w->width;
 +        int bh = height ? height : w->height;
@@ -582,14 +583,6 @@
 +            pthread_mutex_unlock(&g_lock);
 +            return -EINVAL;
 +        }
++        struct pixels size = {bw, bh};
++        atomic_store(&game_display.size, size);
 +    }
-@@ -203,0 +215,9 @@
-+
-+// ArkUI provides coordinates in the initial window, even after a buffer resize.
-+void android_window_map_point(float *x, float *y)
-+{
-+    pthread_mutex_lock(&g_lock);
-+    if (g_win.buf_width) *x *= (float)g_win.buf_width / g_win.width;
-+    if (g_win.buf_height) *y *= (float)g_win.buf_height / g_win.height;
-+    pthread_mutex_unlock(&g_lock);
-+}

@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <time.h>
 #include "session_ipc.h"
+#include "game_display.h"
 #include "unityplayer.h"
 
 static OHNativeWindow *surface;
@@ -17,15 +18,16 @@ static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
 static atomic_bool closing;
 
+struct game_display game_display;
+
 // Only dispatch into Unity from the thread that created its Activity.
 struct event {
     uint32_t cmd;
     int32_t action, code, x, y;
+    struct pixels view;
     struct event *next;
 };
 static struct event *first, *last;
-
-void android_window_map_point(float *x, float *y);
 
 void game_input_poll(void)
 {
@@ -41,8 +43,12 @@ void game_input_poll(void)
             if (!reported++) fprintf(stderr, "Unity keyboard connected: %d\n", ok);
         } else {
             float x = e->x, y = e->y;
-            android_window_map_point(&x, &y);
-            up_inject_mouse(3, e->action, e->code, x, y, 0, 0);
+            static int dragging;
+            int inside = map_pointer(e->view, atomic_load(&game_display.size), game_display.fit, &x, &y);
+            if (e->action == 0) dragging = inside;
+            if ((e->action == 7 && inside) || dragging)
+                up_inject_mouse(3, e->action, e->code, x, y, 0, 0);
+            if (e->action == 1) dragging = 0;
         }
         free(e);
         e = next;
@@ -57,6 +63,11 @@ static int receive(uint32_t cmd, const OHIPCParcel *data, OHIPCParcel *reply, vo
     pthread_mutex_lock(&mutex);
     if (cmd == GAME_CLOSE) {
         atomic_store(&closing, 1);
+    } else if (cmd == GAME_DISPLAY) {
+        struct pixels size = atomic_load(&game_display.size);
+        OH_IPCParcel_WriteInt32(reply, size.width);
+        OH_IPCParcel_WriteInt32(reply, size.height);
+        OH_IPCParcel_WriteInt32(reply, atomic_load(&game_display.mode));
     } else if ((cmd == GAME_KEY || cmd == GAME_MOUSE) && surface && !atomic_load(&closing)) {
         struct event *e = calloc(1, sizeof *e);
         if (e) {
@@ -65,6 +76,10 @@ static int receive(uint32_t cmd, const OHIPCParcel *data, OHIPCParcel *reply, vo
             OH_IPCParcel_ReadInt32(data, &e->code);
             OH_IPCParcel_ReadInt32(data, &e->x);
             OH_IPCParcel_ReadInt32(data, &e->y);
+            if (cmd == GAME_MOUSE) {
+                OH_IPCParcel_ReadInt32(data, &e->view.width);
+                OH_IPCParcel_ReadInt32(data, &e->view.height);
+            }
             if (last) last->next = e;
             else first = e;
             last = e;

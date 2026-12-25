@@ -13,6 +13,8 @@ function androidKey(code: number): number {
 export class GameInput {
   private keys: Set<number> = new Set<number>();
   private buttons: number = 0;
+  private width: number = 0;
+  private height: number = 0;
   private x: number = 0;
   private y: number = 0;
 
@@ -34,9 +36,11 @@ export class GameInput {
     return true;
   }
 
-  mouse(event: MouseEvent, scaleX: number, scaleY: number): void {
-    this.x = Math.round(event.x * scaleX);
-    this.y = Math.round(event.y * scaleY);
+  mouse(event: MouseEvent, density: number, width: number, height: number): void {
+    this.width = width;
+    this.height = height;
+    this.x = Math.round(event.x * density);
+    this.y = Math.round(event.y * density);
     let action = this.buttons ? 2 : 7;
     const mask: number = event.button === MouseButton.Left ? 1 : event.button === MouseButton.Right ? 2 :
       event.button === MouseButton.Middle ? 4 : 0;
@@ -49,13 +53,13 @@ export class GameInput {
       this.buttons &= ~mask;
       action = this.buttons ? 2 : 1;
     }
-    launcher.sendInput(1, action, this.buttons, this.x, this.y);
+    launcher.sendInput(1, action, this.buttons, this.x, this.y, this.width, this.height);
   }
 
   release(): void {
     this.keys.forEach((key: number) => { launcher.sendInput(0, 1, key, 0, 0); });
     this.keys.clear();
-    if (this.buttons) launcher.sendInput(1, 1, 0, this.x, this.y);
+    if (this.buttons) launcher.sendInput(1, 1, 0, this.x, this.y, this.width, this.height);
     this.buttons = 0;
   }
 }

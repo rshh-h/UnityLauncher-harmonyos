@@ -59,7 +59,7 @@ python3 tools/stage-player.py 2017.4.40f1 .local/engine-2017.4.40f1 --mono-profi
 
 ## 原生离线启动
 
-带 CSteamworks、steam_api 或 steam_api64 的 Mono 游戏可点「原生离线启动」。只有本次子进程向游戏报告 Steam 服务不可用，不会登录、读取或同步云存档。是否继续运行和保存进度由游戏决定。常规「原生启动」和「全屏启动 · 50%」保持原行为。原生进度位于启动器构建目录下的 `User/files`。真机结果和限制见[《茶杯头》记录](../docs/03-windows.md#真机验证-茶杯头)和[四个 Unity 分支的离线实测](../docs/03-windows.md#真机验证-四个-unity-分支的原生离线启动)。
+带 CSteamworks、steam_api 或 steam_api64 的 Mono 游戏可点「原生离线启动」。只有本次子进程向游戏报告 Steam 服务不可用，不会登录、读取或同步云存档。是否继续运行和保存进度由游戏决定。「原生启动」和「原生离线启动」共用游戏库顶部的显示设置。原生进度位于启动器构建目录下的 `User/files`。真机结果和限制见[《茶杯头》记录](../docs/03-windows.md#真机验证-茶杯头)和[四个 Unity 分支的离线实测](../docs/03-windows.md#真机验证-四个-unity-分支的原生离线启动)。
 
 ## Steam 游戏入口
 
@@ -85,7 +85,11 @@ python3 tools/stage-player.py 2017.4.40f1 .local/engine-2017.4.40f1 --mono-profi
 
 ## 原生启动
 
-「原生启动」使用窗口初始像素尺寸。「全屏启动 · 50%」会放大窗口，渲染宽高各取所在屏幕的一半，如 3120 × 2080 屏幕对应 1560 × 1040，共四分之一像素。在游戏内保存后，点右上角「退出游戏」返回游戏库。两种方式共用该游戏的原生存档。拖动窗口改变大小只缩放画面和鼠标坐标。游戏主动切换分辨率时，启动器会同步调整渲染尺寸和鼠标坐标。
+游戏库顶部的「原生显示」对所有原生游戏生效。启动器只保存一份全局设置，不改游戏的配置文件。外部 HMDeck 和 WineHua 窗口仍由各自的程序管理。
+
+- 「自动」在窗口模式使用首次取得的游戏区域像素，开启「全屏」后使用屏幕宽高的 50%。例如 3120 × 2080 屏幕会渲染 1560 × 1040，共四分之一像素。
+- 「启动分辨率」也可以选屏幕宽高的 100%、75%、50%、40%，常见桌面分辨率或自定义像素。窗口和全屏都使用所选尺寸。游戏启动后可以自行切换，窗口栏会显示实际渲染尺寸。游戏自身可能记住画面设置，这不会改变启动器的全局选择。
+- 默认「保持宽高比」，画面完整居中，剩余区域留黑。关闭后画面拉伸铺满窗口。拖动窗口时只改变显示大小和鼠标换算。游戏内全屏请求使用鸿蒙沉浸式窗口，不改变系统屏幕模式。
 
 点击「原生启动」会先准备或复查数据，开启独立游戏窗口。点「退出游戏」请求子进程停止，返回游戏列表。首次可见画面与已知异常见[真机首帧记录](../docs/03-windows.md#真机验证-原生窗口和首帧)。每次运行覆盖本构建的 cache/<构建 ID>/Player/game.log，原生游戏资料在 files/builds/<构建 ID>/User 下。
 
@@ -104,3 +108,16 @@ python3 tools/stage-player.py 2017.4.40f1 .local/engine-2017.4.40f1 --mono-profi
 在本机 DevEco Studio 26 环境执行 `ohpm install` 和 `assembleHap`，调试构建通过。使用空签名模板在独立目录重建并检查了 HAP 的完整性、应用入口、页面字节码和 ARM64 动态库。未签名文件位于 `entry/build/default/outputs/default/entry-default-unsigned.hap`。编译器提示未使用 SDK 传入的 `--gcc-toolchain` 参数，已完成编译和链接。
 
 2026-12-23 首次真机验证。使用本地调试签名重新构建，安装并启动了 `com.yiyi.unitylauncher`。用 `uitest dumpLayout -b com.yiyi.unitylauncher` 核对首页显示「原生调用成功」、MOR-M2、OpenHarmony-7.0.0.130、API 26、aarch64 和 4096 字节。该次签名包的 SHA-256 为 `4e6185fab170b25e4c71d3bf900fb50d0690a20365d073493cf61e8d85f1d40a`。首次验证只覆盖 ArkUI 和 C++ 接口，后续按[项目路线图](../docs/01-roadmap.md)推进。
+
+## 显示设置回归测试
+
+在仓库根目录用 Node 24 和主机 C 编译器执行。测试覆盖自动窗口、全屏、比例、预设、自定义、留边坐标、Unity 分辨率结构和全屏调用。真机步骤与边界见[原生显示验证](../docs/03-windows.md#真机验证-原生显示)。
+
+```sh
+node --test tools/test-*.mjs
+mkdir -p .local/display
+for t in display screen; do
+  cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined "tools/test-$t.c" -o ".local/display/test-$t" &&
+    ".local/display/test-$t" || exit 1
+done
+```

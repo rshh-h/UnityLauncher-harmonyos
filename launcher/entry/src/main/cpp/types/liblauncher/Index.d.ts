@@ -7,6 +7,12 @@ export const getSystemInfo: () => NativeSystemInfo;
 export const isRunning: (pid: number) => boolean;
 export const openWindow: (surface: string, params: string) => number;
 export const closeWindow: () => number;
-export const windowState: () => number;
-export const sendInput: (mouse: number, action: number, code: number, x: number, y: number) => number;
+export interface GameWindowState {
+  status: number;
+  width: number;
+  height: number;
+  mode: number;
+}
+export const windowState: () => GameWindowState;
+export const sendInput: (mouse: number, action: number, code: number, x: number, y: number, viewWidth?: number, viewHeight?: number) => number;
 export const scanLibrary: (directory: string) => string;

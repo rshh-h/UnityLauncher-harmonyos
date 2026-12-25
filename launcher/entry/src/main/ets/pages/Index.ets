@@ -7,6 +7,8 @@ import { importFolder, installedPlayers, loadLibrary, verifySource } from './Lib
 import { runPlan, sessionResult } from './Runtime';
 import { createRuntimePlan, describePlan, Game, Player, RuntimeAction, RuntimePlan } from './RuntimePlan';
 import { GameInput } from './GameInput';
+import { preferences } from '@kit.ArkData';
+import { customSize, dimensions, DisplayChoice, displayChoices, displayPlan, Pixels } from './DisplayPlan';
 
 class GameSurface extends XComponentController {
   private started: boolean = false;
@@ -48,8 +50,15 @@ struct Index {
   private previousWindow: window.WindowStatusType = window.WindowStatusType.UNDEFINED;
   private playerWindow?: window.Window;
   private preferredHz: number = 0;
-  private bufferWidth: number = 0;
-  private bufferHeight: number = 0;
+  private readonly settings: preferences.Preferences = preferences.getPreferencesSync(this.context, { name: 'display' });
+  @State private choices: DisplayChoice[] = displayChoices(display.getDefaultDisplaySync());
+  @State private resolution: string = 'auto';
+  @State private customWidth: string = '1920';
+  @State private customHeight: string = '1080';
+  @State private launchFull: boolean = false;
+  @State private keepAspect: boolean = true;
+  @State private actual: string = '';
+  private changingWindow: boolean = false;
   private surface: GameSurface = new GameSurface();
   private input: GameInput = new GameInput();
   private session: string = '';
@@ -57,9 +66,50 @@ struct Index {
 
   aboutToAppear(): void {
     this.surface.ready = (id: string, rect: SurfaceRect) => this.startWindow(id, rect);
+    this.loadDisplay();
+    window.getLastWindow(this.context).then((win: window.Window) => { this.refreshChoices(win); })
+      .catch((e: Error) => { hilog.warn(0, 'Launcher', 'Display: %{public}s', e.message); });
     this.checkNative();
     this.players = installedPlayers(this.context);
     this.updateLibrary(loadLibrary(this.context.filesDir));
+  }
+
+  private refreshChoices(win: window.Window): display.Display {
+    const screen = display.getDisplayByIdSync(win.getWindowProperties().displayId);
+    this.choices = displayChoices(screen);
+    if (this.choiceIndex() < 0) this.resolution = 'auto';
+    return screen;
+  }
+
+  private choiceIndex(): number {
+    return this.choices.findIndex((c: DisplayChoice) => c.key === this.resolution);
+  }
+
+  private loadDisplay(): void {
+    try {
+      this.resolution = this.settings.getSync('resolution', 'auto') as string;
+      this.customWidth = this.settings.getSync('width', '1920') as string;
+      this.customHeight = this.settings.getSync('height', '1080') as string;
+      this.launchFull = this.settings.getSync('fullscreen', false) as boolean;
+      this.keepAspect = this.settings.getSync('fit', true) as boolean;
+    } catch (e) {
+      this.message = '无法读取显示设置 · ' + (e as Error).message;
+    }
+  }
+
+  private async saveDisplay(): Promise<void> {
+    try {
+      this.settings.putSync('resolution', this.resolution);
+      this.settings.putSync('fullscreen', this.launchFull);
+      this.settings.putSync('fit', this.keepAspect);
+      if (customSize(this.customWidth, this.customHeight)) {
+        this.settings.putSync('width', this.customWidth);
+        this.settings.putSync('height', this.customHeight);
+      }
+      await this.settings.flush();
+    } catch (e) {
+      this.message = '无法保存显示设置 · ' + (e as Error).message;
+    }
   }
 
   private updateLibrary(games: Game[]): void {
@@ -82,7 +132,14 @@ struct Index {
     }
   }
 
-  private async testGame(game: Game, mode: RuntimeAction, fullscreen: boolean = false): Promise<void> {
+  private async testGame(game: Game, mode: RuntimeAction): Promise<void> {
+    const fullscreen = this.launchFull;
+    if (this.resolution === 'custom' && !customSize(this.customWidth, this.customHeight) &&
+      (mode.startsWith('native') || mode === 'offline')) {
+      this.testedId = game.id;
+      this.result = '请在游戏库顶部填写有效的自定义分辨率。';
+      return;
+    }
     this.testedId = game.id;
     this.testing = true;
     this.result = mode === 'steam' ? '正在核对 Steam 安装。首次使用请选择 HMDeck 的 steamapps 目录，仅需读取权限。' :
@@ -99,15 +156,12 @@ struct Index {
         outcome.message + ' · 仅检查引擎，未启动游戏' : outcome.message;
       if (outcome.session) {
         this.session = outcome.session;
+        const win = await window.getLastWindow(this.context);
+        const screen = this.refreshChoices(win);
+        this.previousWindow = win.getWindowStatus();
+        this.playerWindow = win;
         if (fullscreen) {
-          const win = await window.getLastWindow(this.context);
-          // The first surface can still have its old size during maximize().
-          const screen = display.getDisplayByIdSync(win.getWindowProperties().displayId);
-          this.bufferWidth = Math.round(screen.width / 2);
-          this.bufferHeight = Math.round(screen.height / 2);
-          this.previousWindow = win.getWindowStatus();
           await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
-          this.playerWindow = win;
           const modes = screen.supportedRefreshRates ?? [];
           this.preferredHz = modes.length ? modes[modes.length - 1] : screen.refreshRate;
         }
@@ -173,13 +227,35 @@ struct Index {
     }
   }
 
+  private async changeWindow(full: boolean): Promise<void> {
+    const win = this.playerWindow;
+    if (!win || this.changingWindow || full === this.fullscreen) return;
+    this.changingWindow = true;
+    try {
+      if (full) {
+        await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
+      } else if (this.previousWindow === window.WindowStatusType.MAXIMIZE) {
+        await win.maximize(window.MaximizePresentation.EXIT_IMMERSIVE);
+      } else {
+        await win.recover();
+      }
+      this.fullscreen = full;
+      this.focusGame();
+    } catch (error) {
+      hilog.warn(0, 'Launcher', 'Display mode: %{public}s', (error as Error).message);
+    } finally {
+      this.changingWindow = false;
+    }
+  }
+
   private async returnToLibrary(): Promise<void> {
     this.gameTitle = '';
     this.input.release();
     const win = this.playerWindow;
-    if (!win) return;
     this.playerWindow = undefined;
+    const restore = this.fullscreen;
     this.fullscreen = false;
+    if (!win || !restore) return;
     try {
       if (this.previousWindow === window.WindowStatusType.FLOATING) {
         await win.recover();
@@ -192,12 +268,14 @@ struct Index {
   }
 
   private startWindow(id: string, rect: SurfaceRect): void {
-    if (!this.fullscreen) {
-      this.bufferWidth = Math.round(rect.surfaceWidth);
-      this.bufferHeight = Math.round(rect.surfaceHeight);
-    }
-    const rc = launcher.openWindow(id, this.session + '\n' + this.bufferWidth + '\n' + this.bufferHeight +
-      '\n' + (this.fullscreen ? this.preferredHz : 0));
+    const surface: Pixels = { width: Math.round(rect.surfaceWidth), height: Math.round(rect.surfaceHeight) };
+    const plan = displayPlan(this.choices, this.resolution, customSize(this.customWidth, this.customHeight),
+      surface, this.fullscreen);
+    this.actual = dimensions(plan.initial);
+    const config = [this.session, String(plan.initial.width), String(plan.initial.height),
+      String(this.fullscreen ? this.preferredHz : 0), this.fullscreen ? '1' : '0', this.keepAspect ? '1' : '0',
+      plan.modes.map((size: Pixels) => dimensions(size)).join(',')].join('\n');
+    const rc = launcher.openWindow(id, config);
     if (rc !== 0) {
       this.result = '游戏窗口创建失败 · ' + rc;
       this.returnToLibrary();
@@ -206,12 +284,16 @@ struct Index {
     this.focusGame();
     this.poll = setInterval(() => {
       const state = launcher.windowState();
-      if (state !== 1) {
+      if (this.changingWindow) return;
+      if (state.status !== 1) {
         clearInterval(this.poll);
         this.returnToLibrary();
-        this.result = state < 0 ? '无法将窗口交给游戏进程' : sessionResult(this.session);
+        this.result = state.status < 0 ? '无法将窗口交给游戏进程' : sessionResult(this.session);
+      } else if (state.mode && state.width > 0 && state.height > 0) {
+        this.actual = dimensions(state);
+        this.changeWindow(state.mode !== 3);
       }
-    }, 400);
+    }, 250);
   }
 
   aboutToDisappear(): void {
@@ -224,7 +306,7 @@ struct Index {
   @Builder
   playerBar() {
     Row({ space: 8 }) {
-      Text(this.fullscreen ? 'ARM64' : this.gameTitle + '  ·  ARM64')
+      Text((this.fullscreen ? '' : this.gameTitle + '  ·  ') + this.actual + '  ·  ARM64')
         .fontSize(this.fullscreen ? 13 : 17).fontColor('#EDF5FF')
         .id('gameInput').focusable(true).defaultFocus(true)
         .onBlur(() => this.input.release())
@@ -247,12 +329,11 @@ struct Index {
             XComponent({ id: 'game', type: XComponentType.SURFACE, controller: this.surface })
               .width('100%').height('100%')
           }
-          .width('100%').height('100%')
+          .width('100%').height('100%').backgroundColor(Color.Black)
           .onMouse((event: MouseEvent) => {
             if (event.action === MouseAction.Press) this.focusGame();
             const density = this.getUIContext().vp2px(1);
-            this.input.mouse(event, density * this.bufferWidth / this.surface.width,
-              density * this.bufferHeight / this.surface.height);
+            this.input.mouse(event, density, this.surface.width, this.surface.height);
           })
           if (this.fullscreen) {
             this.playerBar()
@@ -264,6 +345,55 @@ struct Index {
     } else {
       this.library()
     }
+  }
+
+  @Builder
+  displayPanel() {
+    Column({ space: 12 }) {
+      Row({ space: 12 }) {
+        Text('原生显示').fontSize(18).fontWeight(FontWeight.Medium).fontColor('#F3F8FF').layoutWeight(1)
+        Text('全屏').fontSize(15).fontColor('#EDF5FF')
+        Toggle({ type: ToggleType.Switch, isOn: this.launchFull })
+          .id('display-full').selectedColor('#169984')
+          .onChange((full: boolean) => { this.launchFull = full; this.saveDisplay(); })
+        Text('保持宽高比').fontSize(15).fontColor('#EDF5FF')
+        Toggle({ type: ToggleType.Switch, isOn: this.keepAspect })
+          .id('display-fit').selectedColor('#169984')
+          .onChange((fit: boolean) => { this.keepAspect = fit; this.saveDisplay(); })
+      }.width('100%')
+      Row({ space: 12 }) {
+        Text('启动分辨率').fontSize(15).fontColor('#A8BDD2')
+        Select(this.choices.map((c: DisplayChoice): SelectOption => { return { value: c.value }; }))
+          .id('display-resolution').selected(this.choiceIndex())
+          .value(this.choices[this.choiceIndex()]?.value ?? '自动')
+          .layoutWeight(1).backgroundColor('#26455E').fontColor('#EDF5FF')
+          .onSelect((index: number) => {
+            this.resolution = this.choices[index].key;
+            this.saveDisplay();
+          })
+      }.width('100%')
+      if (this.resolution === 'custom') {
+        Row({ space: 10 }) {
+          TextInput({ text: this.customWidth, placeholder: '宽度' })
+            .id('display-width').type(InputType.Number).maxLength(4).layoutWeight(1)
+            .onChange((v: string) => { this.customWidth = v; this.saveDisplay(); })
+          Text('×').fontColor('#EDF5FF')
+          TextInput({ text: this.customHeight, placeholder: '高度' })
+            .id('display-height').type(InputType.Number).maxLength(4).layoutWeight(1)
+            .onChange((v: string) => { this.customHeight = v; this.saveDisplay(); })
+        }.width('100%')
+        if (!customSize(this.customWidth, this.customHeight)) {
+          Text('宽度 320–8192，高度 200–8192，单位为像素。').fontSize(13).fontColor('#FFAB8E')
+        }
+      }
+      Text(this.resolution === 'auto' ?
+        '自动模式下，窗口按游戏区域大小渲染，全屏按屏幕宽高的 50% 渲染。' :
+        '适用于所有原生启动方式。游戏可在运行中切换分辨率。')
+        .fontSize(13).lineHeight(20).fontColor('#A8BDD2')
+    }
+    .enabled(!this.testing)
+    .alignItems(HorizontalAlign.Start)
+    .width('100%').padding(20).borderRadius(18).backgroundColor('#132336')
   }
 
   @Builder
@@ -288,6 +418,7 @@ struct Index {
         }
         .width('100%')
 
+        this.displayPanel()
         Row({ space: 12 }) {
           Text('游戏库  ' + this.plans.length)
             .fontSize(21).fontWeight(FontWeight.Bold).fontColor('#EDF5FF').layoutWeight(1)
@@ -319,10 +450,6 @@ struct Index {
                   .enabled(!this.testing && !this.scanning)
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
                   .onClick(() => this.testGame(plan.game, 'native'))
-                Button('全屏启动 · 50%')
-                  .enabled(!this.testing && !this.scanning)
-                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(plan.game, 'native', true))
               }
               if (plan.actions.includes('offline')) {
                 Button('原生离线启动')
@@ -377,7 +504,7 @@ struct Index {
               Text('原生离线启动会告知游戏 Steam 不可用。仅使用本地存档，无云同步和成就。')
                 .fontSize(13).fontColor('#A8BDD2')
             }
-            Text('全屏启动时，原生渲染宽高各减半。转换和 WineHua 副本需要额外存储空间。')
+            Text('转换和 WineHua 副本需要额外存储空间。')
               .fontSize(13).fontColor('#A8BDD2')
             if (this.testedId === plan.game.id) {
               Text(this.result).fontSize(14).lineHeight(21)

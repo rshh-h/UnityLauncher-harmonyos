@@ -20,7 +20,8 @@ endif()
 
 set_source_files_properties("${T}/mono64/il2cpp_mono.c" PROPERTIES
     COMPILE_DEFINITIONS il2cpp_add_internal_call=ua_add_internal_call)
-add_library(il2cpp SHARED "${T}/mono64/il2cpp_mono.c" "${CMAKE_CURRENT_LIST_DIR}/desktop.c")
+add_library(il2cpp SHARED "${T}/mono64/il2cpp_mono.c" "${CMAKE_CURRENT_LIST_DIR}/desktop.c"
+    "${CMAKE_CURRENT_LIST_DIR}/screen.c")
 target_include_directories(il2cpp PRIVATE "${R}/mono64" "${CMAKE_CURRENT_LIST_DIR}")
 set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
 target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)

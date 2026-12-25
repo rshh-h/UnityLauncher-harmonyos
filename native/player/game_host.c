@@ -21,6 +21,7 @@
 #include "framerate.h"
 #include "steamstub.h"
 #include "guest_api.h"
+#include "game_display.h"
 
 const char *link_player(const char *dir, so_module **module, up_onload_fn *onload);
 void game_input_poll(void);
@@ -236,11 +237,16 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *end = strrchr(lib, '/');
     if (!end) return "未取得应用库绝对路径";
     *end = 0;
-    // The surface's first layout is authoritative. The window received over
-    // IPC can still have its default 0x0 buffer geometry at this point.
+    char *full = strtok_r(NULL, "\n", &context);
+    char *fit = strtok_r(NULL, "\n", &context);
+    char *modes = strtok_r(NULL, "\n", &context);
+    if (!full || !fit || !modes) return "缺少显示参数";
+    game_display.fit = atoi(fit);
+    // IPC can still report 0x0 until the launch geometry has been applied.
     int width = atoi(surface_w), height = atoi(surface_h);
     int err = OH_NativeWindow_NativeWindowHandleOpt(window, SET_BUFFER_GEOMETRY, width, height);
-    if (!err) err = OH_NativeWindow_NativeWindowSetScalingModeV2(window, OH_SCALING_MODE_SCALE_TO_WINDOW_V2);
+    if (!err) err = OH_NativeWindow_NativeWindowSetScalingModeV2(window,
+        game_display.fit ? OH_SCALING_MODE_SCALE_FIT_V2 : OH_SCALING_MODE_SCALE_TO_WINDOW_V2);
     if (err) {
         fprintf(stderr, "OHNativeWindow setup rc=%d\n", err);
         return "无法设置游戏窗口大小";
@@ -318,6 +324,13 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
             if (!rc) hz = max_hz;
         }
     }
+    struct pixels initial = {width, height};
+    atomic_store(&game_display.size, initial);
+    atomic_store(&game_display.mode, atoi(full) ? 1 : 3);
+    // mono64_init loads the bridge RTLD_GLOBAL for this child only.
+    configure_screen_fn configure = (configure_screen_fn)dlsym(RTLD_DEFAULT, "oh_configure_screen");
+    if (!configure) return "无法初始化 Unity 显示接口";
+    configure(&game_display, modes, hz, !strncmp(version, "2017.", 5));
     android_vsync_set_refresh_rate(hz);
     framerate_init("desktop", hz);
     so_set_dlsym_hook(framerate_dlsym_hook);
