@@ -1,0 +1,752 @@
+# 2026-12-25 · MOR-M2 · OpenHarmony 7.0.0.130 · ARM64 · Steam 5845748
+# com.yiyi.unitylauncher · debug 0.1.0 · Unity 2018.4.24f1 · Windows 引擎 · 1280 × 720 虚拟显示
+# 签名指纹 B04AB30D14583B6D67018E9DD0AA4B94446466B39E5E2592B8BF29D4E22B289D
+# 原包 SHA-256 7d52727e88df379cb5a4961937e46d7ac0a70f80483617d32b47c72ee81b5848
+# 私有调试包。以下只保留诊断计数、阶段和错误。完整库与玩家文件不入库。
+
+# 引擎精简表
+ORI table functions=2190 imports=204 relocations=700691
+ORI table functions=12255 imports=503 relocations=45341
+ORI halt stage=WinMain code=3 detail=missing at=160c20f30 extra=160e76e10 metadata=1 workers=8 runs=1
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=0
+END Windows 引擎启动测试结束，请查看日志
+
+# 引擎全表，DirectX 边界
+ORI table functions=2190 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI halt stage=WinMain code=6 detail=DirectX request at=16055f4a0 extra=7fd000000020 metadata=1 workers=8 runs=1
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=300856
+END Windows 引擎启动测试结束，请查看日志
+
+# 首次接入 DXVK
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+ORI halt stage=WinMain code=6 detail=D3D11CreateDevice HRESULT at=160643180 extra=80004005 metadata=1 workers=8 runs=1
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=300856
+ORI DX calls=5 level=0 shaders=0 failed=0 presents=0 draws=0 scene=301055 reads=0/0 queries=0
+END 重编译实验中止，尚未提交首帧
+
+# 指定私有 DXVK 状态缓存目录
+Unity 2018.4.24f1, child 48448
+ORI table functions=2190 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+ORI halt stage=WinMain code=3 detail=dispatch at=162093320 extra=164c721c0 metadata=1 workers=9 runs=9
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=716600
+ORI DX calls=650 level=b000 shaders=9 failed=1 presents=0 draws=0 scene=738303 reads=0/0 queries=0
+END 重编译实验中止，尚未提交首帧
+
+# 8 项场景输入，单核客体
+ORI DX surface 1280x720
+info:    Buffer size:  2090x1210
+ORI halt stage=WinMain code=6 detail=no rendering or loading progress at=1608853d0 extra=6500 metadata=1 workers=10 runs=10
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=24375 level=b000 shaders=4701 failed=1 presents=0 draws=0 scene=33536635 reads=92156/1003868 queries=f
+END 重编译实验中止，尚未提交首帧
+
+# 419 项输入，首次出帧
+Unity 2018.4.24f1, child 61308
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI halt stage=WinMain code=7 detail=close at=0 extra=10c9 metadata=1 workers=18 runs=14
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=6827089 level=b000 shaders=47726 failed=10 presents=4297 draws=434334 scene=1259241732 reads=92156/1011036 queries=3ff19f010efd5ff
+END 实验进程已结束，请核对画面和日志
+child 61308 verified 419 tables 158504 60964
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6103 5650 155666463
+600 60937 10968 155666463
+4200 424537 47005 155666463
+4260 430597 47726 507062284
+SPIR-V capability 54 errors 2
+vertex shader errors 10
+pipeline errors 2
+key presses consumed 0
+
+# 引擎与游戏热点优化，BC7，键鼠和异常处理
+Unity 2018.4.24f1, child 24860
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI consumed keyboard events=1
+ORI consumed keyboard events=2
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI consumed keyboard events=3
+ORI consumed keyboard events=4
+ORI consumed keyboard events=5
+ORI consumed keyboard events=6
+ORI halt stage=WinMain code=6 detail=boot heap capacity at=1622e114c extra=599faf metadata=1 workers=30 runs=26
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=7355512 level=b000 shaders=47866 failed=10 presents=3706 draws=473043 scene=2887285779 reads=92156/1032540 queries=7ffffffffffdfff
+END 实验进程已结束，请核对画面和日志
+child 24860 verified 419 tables 158504 60964
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6102 5886 155666463
+600 60936 15743 155666463
+3660 449535 47866 2887285779
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+key presses consumed 6
+ORI time_ms=7765 BC7 blocks=0 ORI DX present=1
+ORI time_ms=22682 BC7 blocks=0 ORI DX present=60
+ORI time_ms=39553 BC7 blocks=0 ORI DX present=600
+ORI time_ms=170064 BC7 blocks=54992288 ORI DX present=3360
+ORI time_ms=235144 BC7 blocks=55128823 ORI DX present=3420
+ORI time_ms=347187 BC7 blocks=55128823 ORI DX present=3480
+ORI time_ms=462052 BC7 blocks=55128823 ORI DX present=3540
+ORI time_ms=573774 BC7 blocks=55128823 ORI DX present=3600
+ORI time_ms=689025 BC7 blocks=61485824 ORI DX present=3660
+
+# PC 内存预算，原版音频插件和菜单热点编译
+Unity 2018.4.24f1, child 46348
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI table functions=7300 imports=109 relocations=0
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI Wwise DllMain start
+ORI halt stage=WinMain code=2 detail=kernel32.dll!GetModuleFileNameA at=180180c00 extra=0 metadata=1 workers=18 runs=14
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=4099232 level=b000 shaders=47804 failed=10 presents=2507 draws=253620 scene=2186791964 reads=92156/1011036 queries=3ff19f011ffdfff
+END 实验进程已结束，请核对画面和日志
+child 46348 verified 420 tables 158504 60964 7300
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6104 5898 155666463
+600 60938 15931 155666463
+2460 248798 47764 1947586511
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+Wwise attached False logged export lookups 0
+heap reserved used free_large at high water 8589934592 1702031440 1036778896
+level first reads level0@0 level307@6 level304@2334 level305@2407 level2@2459
+key presses consumed 0
+ORI time_ms=7291 BC7 blocks=0 ORI DX present=1
+ORI time_ms=22165 BC7 blocks=0 ORI DX present=60
+ORI time_ms=38913 BC7 blocks=0 ORI DX present=600
+ORI time_ms=109700 BC7 blocks=47208850 ORI DX present=2460
+
+# 增加 ANSI 模块名和句柄查询
+Unity 2018.4.24f1, child 48782
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI table functions=7300 imports=109 relocations=0
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI Wwise DllMain start
+ORI Wwise DllMain returned true
+ORI halt stage=WinMain code=2 detail=kernel32.dll!VirtualFree at=180004350 extra=7f1afc0000 metadata=1 workers=19 runs=14
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=4140465 level=b000 shaders=47804 failed=10 presents=2534 draws=256345 scene=2186791964 reads=92156/1011036 queries=3ff19f011ffdfff
+END 实验进程已结束，请核对画面和日志
+streaming device errors 0
+Wwise SDK 2019.1.7 Build 7135
+child 48782 verified 420 tables 158504 60964 7300
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6102 5898 155666463
+600 60936 15795 155666463
+2520 254902 47804 2186340380
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+Wwise attached True logged export lookups 24
+heap reserved used free_large at high water 8589934592 1702215712 1036778896
+level first reads level0@0 level307@6 level304@2361 level305@2434 level2@2486
+key presses consumed 0
+ORI heap reserved=8589934592 used=1323544528 free_large=433758672 ORI time_ms=22071 ORI DX present=60 draws=6102 shaders=5898 scene=155666463
+ORI heap reserved=8589934592 used=1348710688 free_large=435183840 ORI time_ms=31237 ORI DX present=360 draws=36696 shaders=10972 scene=155666463
+ORI heap reserved=8589934592 used=1369682656 free_large=436062768 ORI time_ms=38523 ORI DX present=600 draws=60936 shaders=15795 scene=155666463
+ORI heap reserved=8589934592 used=1627654064 free_large=1107710064 ORI time_ms=98146 ORI DX present=2400 draws=242736 shaders=47726 scene=979621108
+ORI heap reserved=8589934592 used=1701283600 free_large=1036778896 ORI time_ms=114197 ORI DX present=2520 draws=254902 shaders=47804 scene=2186340380
+ORI time_ms=7163 BC7 blocks=0 ORI DX present=1
+ORI time_ms=22071 BC7 blocks=0 ORI DX present=60
+ORI time_ms=38523 BC7 blocks=0 ORI DX present=600
+ORI time_ms=114197 BC7 blocks=49393385 ORI DX present=2520
+
+# 原版 Wwise 增加页释放和大块堆内存复用
+Unity 2018.4.24f1, child 58334
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI table functions=7300 imports=109 relocations=0
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI Wwise DllMain start
+ORI Wwise DllMain returned true
+ORI halt stage=WinMain code=6 detail=exception requires unwind at=1622ce1e4 extra=e06d7363 metadata=1 workers=20 runs=14
+ORI Wwise export lookups=59
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=4154323 level=b000 shaders=47804 failed=10 presents=2543 draws=257255 scene=2186791964 reads=92156/1011036 queries=3ff19f011ffdfff
+END 实验进程已结束，请核对画面和日志
+streaming device errors 2
+[eh] caught at 16471a1a0 handler=165214170 translated=1
+[eh] no live frame for function=16471a1a0 depth=3 handler=165214170
+Wwise SDK 2019.1.7 Build 7135
+child 58334 verified 420 tables 158504 60964 7300
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6103 5850 155666463
+600 60937 15523 155666463
+2520 254885 47782 2186294276
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+Wwise attached True logged export lookups 24
+heap reserved used free_large at high water 8589934592 1287640272 621246672
+level first reads level0@0 level307@6 level304@2371 level305@2444 level2@2495
+key presses consumed 0
+ORI heap reserved=8589934592 used=899312480 free_large=8954448 ORI time_ms=21988 ORI DX present=60 draws=6103 shaders=5850 scene=155666463
+ORI heap reserved=8589934592 used=924478640 free_large=10379616 ORI time_ms=31456 ORI DX present=360 draws=36697 shaders=10880 scene=155666463
+ORI heap reserved=8589934592 used=945450608 free_large=11258544 ORI time_ms=39071 ORI DX present=600 draws=60937 shaders=15523 scene=155666463
+ORI heap reserved=8589934592 used=1274725056 free_large=754208816 ORI time_ms=97337 ORI DX present=2400 draws=242737 shaders=47726 scene=778294276
+ORI heap reserved=8589934592 used=1286539104 free_large=618100896 ORI time_ms=113563 ORI DX present=2520 draws=254885 shaders=47782 scene=2186294276
+ORI time_ms=7244 BC7 blocks=0 ORI DX present=1
+ORI time_ms=21988 BC7 blocks=0 ORI DX present=60
+ORI time_ms=39071 BC7 blocks=0 ORI DX present=600
+ORI time_ms=113563 BC7 blocks=49393385 ORI DX present=2520
+
+# 保留 Wwise 引导时的原始异常处理帧
+Unity 2018.4.24f1, child 11454
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI table functions=7300 imports=109 relocations=0
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI Wwise DllMain start
+ORI Wwise DllMain returned true
+ORI halt stage=WinMain code=3 detail=dispatch at=18005b090 extra=7ca668f140 metadata=1 workers=23 runs=15
+ORI Wwise export lookups=66
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=4157423 level=b000 shaders=47804 failed=10 presents=2545 draws=257457 scene=2186849308 reads=92156/1011036 queries=3ff19f011ffdfff
+END 实验进程已结束，请核对画面和日志
+streaming device errors 2
+[eh] caught at 16471a1a0 handler=165214170 translated=1
+[eh] resume at 16471a2d0
+Wwise SDK 2019.1.7 Build 7135
+child 11454 verified 420 tables 158504 60964 7300
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6101 5862 155666463
+600 60935 15369 155666463
+2520 254881 47782 2186294276
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+Wwise attached True logged export lookups 24
+heap reserved used free_large at high water 8589934592 1291017344 617052320
+level first reads level0@0 level307@6 level304@2371 level305@2444 level2@2496
+key presses consumed 0
+ORI heap reserved=8589934592 used=899312480 free_large=8954448 ORI time_ms=22183 ORI DX present=60 draws=6101 shaders=5862 scene=155666463
+ORI heap reserved=8589934592 used=924478640 free_large=10379616 ORI time_ms=31667 ORI DX present=360 draws=36695 shaders=10838 scene=155666463
+ORI heap reserved=8589934592 used=941256256 free_large=11258544 ORI time_ms=39118 ORI DX present=600 draws=60935 shaders=15369 scene=155666463
+ORI heap reserved=8589934592 used=1274725056 free_large=754208816 ORI time_ms=97237 ORI DX present=2400 draws=242735 shaders=47726 scene=778294276
+ORI heap reserved=8589934592 used=1286539104 free_large=618100896 ORI time_ms=113901 ORI DX present=2520 draws=254881 shaders=47782 scene=2186294276
+ORI time_ms=7310 BC7 blocks=0 ORI DX present=1
+ORI time_ms=22183 BC7 blocks=0 ORI DX present=60
+ORI time_ms=39118 BC7 blocks=0 ORI DX present=600
+ORI time_ms=113901 BC7 blocks=49393385 ORI DX present=2520
+
+# 大块堆内存复用，基础版本
+Unity 2018.4.24f1, child 20896
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI consumed keyboard events=1
+ORI consumed keyboard events=2
+ORI consumed keyboard events=3
+ORI consumed keyboard events=4
+ORI consumed keyboard events=5
+ORI consumed keyboard events=6
+ORI consumed keyboard events=7
+ORI consumed keyboard events=8
+ORI consumed keyboard events=9
+ORI consumed keyboard events=10
+ORI halt stage=WinMain code=7 detail=close at=0 extra=fe2 metadata=1 workers=34 runs=30
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=11001445 level=b000 shaders=47866 failed=10 presents=4066 draws=690404 scene=3083678143 reads=92156/1039708 queries=7fffffffffffdfff
+END 实验进程已结束，请核对画面和日志
+child 20896 verified 419 tables 158504 60964
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6101 5870 155666463
+600 60935 15827 155666463
+4020 657614 47866 3083678143
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+heap reserved used free_large at high water 8589934592 4833403184 3810853808
+level first reads level0@0 level307@6 level304@2331 level305@2404 level2@2456 level3@2506 level4@2513 level5@2513 level302@3405 level303@3406 level8@3406 level70@3601 level296@3803 level288@3803
+key presses consumed 10
+NullReferenceException 307
+[eh] caught at 1624c5fe0 handler=1651c6570 translated=1
+[eh] resume at 1624c6194
+[eh] caught at 1632ae9e0 handler=1651db0e0 translated=1
+[eh] resume at 1632aeac1
+ORI heap reserved=8589934592 used=899312480 free_large=8954448 ORI time_ms=22201 ORI DX present=60 draws=6101 shaders=5870 scene=155666463
+ORI heap reserved=8589934592 used=924478640 free_large=10379616 ORI time_ms=31611 ORI DX present=360 draws=36695 shaders=11070 scene=155666463
+ORI heap reserved=8589934592 used=945450608 free_large=11258544 ORI time_ms=38951 ORI DX present=600 draws=60935 shaders=15827 scene=155666463
+ORI heap reserved=8589934592 used=1274725056 free_large=754208816 ORI time_ms=103162 ORI DX present=2400 draws=242735 shaders=47726 scene=1583645332
+ORI heap reserved=8589934592 used=1293479632 free_large=564634656 ORI time_ms=129732 ORI DX present=2520 draws=254510 shaders=47806 scene=2414855579
+ORI heap reserved=8589934592 used=1479352960 free_large=532706944 ORI time_ms=208712 ORI DX present=3420 draws=329153 shaders=47864 scene=2644825335
+ORI heap reserved=8589934592 used=1827258832 free_large=872171440 ORI time_ms=288741 ORI DX present=3480 draws=360402 shaders=47864 scene=2644825335
+ORI heap reserved=8589934592 used=2010838464 free_large=1053655568 ORI time_ms=458995 ORI DX present=3600 draws=418117 shaders=47864 scene=2644825335
+ORI heap reserved=8589934592 used=2274663712 free_large=1307616608 ORI time_ms=547716 ORI DX present=3660 draws=447960 shaders=47866 scene=2887285779
+ORI heap reserved=8589934592 used=2627036592 free_large=1657890048 ORI time_ms=633625 ORI DX present=3720 draws=479340 shaders=47866 scene=2887285779
+ORI heap reserved=8589934592 used=2973706240 free_large=2004521904 ORI time_ms=721475 ORI DX present=3780 draws=511821 shaders=47866 scene=2887285779
+ORI heap reserved=8589934592 used=3350476048 free_large=2331162992 ORI time_ms=823997 ORI DX present=3840 draws=545173 shaders=47866 scene=3083678143
+ORI heap reserved=8589934592 used=4137705680 free_large=3118306352 ORI time_ms=1018332 ORI DX present=3960 draws=616890 shaders=47866 scene=3083678143
+ORI heap reserved=8589934592 used=4531452560 free_large=3511002224 ORI time_ms=1116618 ORI DX present=4020 draws=657614 shaders=47866 scene=3083678143
+ORI time_ms=7314 BC7 blocks=0 ORI DX present=1
+ORI time_ms=22201 BC7 blocks=0 ORI DX present=60
+ORI time_ms=38951 BC7 blocks=0 ORI DX present=600
+ORI time_ms=166324 BC7 blocks=54992288 ORI DX present=3360
+ORI time_ms=208712 BC7 blocks=55128823 ORI DX present=3420
+ORI time_ms=288741 BC7 blocks=55128823 ORI DX present=3480
+ORI time_ms=374048 BC7 blocks=55128823 ORI DX present=3540
+ORI time_ms=458995 BC7 blocks=55128823 ORI DX present=3600
+ORI time_ms=547716 BC7 blocks=61485824 ORI DX present=3660
+ORI time_ms=1116618 BC7 blocks=64560558 ORI DX present=4020
+
+# PC 内存信息、资源清理计数及合并空闲块
+Unity 2018.4.24f1, child 60726
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI memory budget=8589934592 available=659591168
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI consumed keyboard events=1
+ORI consumed keyboard events=2
+ORI halt stage=WinMain code=7 detail=close at=0 extra=da9 metadata=1 workers=32 runs=28
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=5689289 level=b000 shaders=47864 failed=10 presents=3497 draws=365921 scene=2644825335 reads=92156/1025372 queries=3ff1fffffffdfff
+END 实验进程已结束，请核对画面和日志
+child 60726 verified 419 tables 158504 60964
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6104 5854 155666463
+600 60938 15743 155666463
+3480 356067 47864 2644825335
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+heap reserved used free_large at high water 8589934592 1168128256 213263504
+level first reads level0@0 level307@6 level304@2342 level305@2415 level2@2466 level3@2516 level4@2523 level5@2523 level302@3418 level303@3419 level8@3419
+key presses consumed 2
+NullReferenceException 312
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=895813328 free_large=5717168 ORI time_ms=22915 ORI DX present=60 draws=6104 shaders=5854 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=918882288 free_large=5045104 ORI time_ms=32367 ORI DX present=360 draws=36698 shaders=10988 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=939854256 free_large=5924048 ORI time_ms=39700 ORI DX present=600 draws=60938 shaders=15743 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=1118149696 free_large=597880880 ORI time_ms=102989 ORI DX present=2400 draws=242738 shaders=47726 scene=1371089972
+ORI memory queries=7 unloads=0
+ORI heap reserved=8589934592 used=1135471952 free_large=448865328 ORI time_ms=128539 ORI DX present=2520 draws=254793 shaders=47806 scene=2244629148
+ORI memory queries=7 unloads=7
+ORI heap reserved=8589934592 used=1156108784 free_large=209816480 ORI time_ms=196478 ORI DX present=3420 draws=324081 shaders=47864 scene=2644825335
+ORI memory queries=7 unloads=67
+ORI heap reserved=8589934592 used=1168128256 free_large=213263504 ORI time_ms=283154 ORI DX present=3480 draws=356067 shaders=47864 scene=2644825335
+ORI time_ms=8051 BC7 blocks=0 ORI DX present=1
+ORI time_ms=22915 BC7 blocks=0 ORI DX present=60
+ORI time_ms=39700 BC7 blocks=0 ORI DX present=600
+ORI time_ms=169403 BC7 blocks=54992288 ORI DX present=3360
+ORI time_ms=196478 BC7 blocks=55128823 ORI DX present=3420
+ORI time_ms=283154 BC7 blocks=55128823 ORI DX present=3480
+
+# Wwise 增加索引、处理器组、多事件等待和内存估计
+Unity 2018.4.24f1, child 14444
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI guest CPUs=14
+ORI table functions=7300 imports=109 relocations=0
+ORI memory budget=8589934592 available=8100983904 source=MemAvailable
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI Wwise DllMain start
+ORI Wwise DllMain returned true
+ORI Wwise affinity mask=fffffffc available=3fff worker=29
+ORI Wwise affinity mask=fffffffc available=3fff worker=30
+ORI halt stage=WinMain code=3 detail=dispatch at=18005b090 extra=7c9d6ba510 metadata=1 workers=33 runs=25
+ORI Wwise index read=160520
+ORI Wwise export lookups=78
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=4064079 level=b000 shaders=47804 failed=10 presents=2484 draws=251294 scene=2187009828 reads=92156/1011036 queries=3ff19f011ffdfff
+END 实验进程已结束，请核对画面和日志
+streaming device errors 2
+Wwise SDK 2019.1.7 Build 7135
+child 14444 verified 421 tables 158504 60964 7300
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6101 5898 155666463
+600 60935 16037 155666463
+2460 248821 47781 2186294276
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+Wwise attached True logged export lookups 24
+heap reserved used free_large at high water 8589934592 1140503984 457074064
+level first reads level0@0 level307@6 level304@2310 level305@2383 level2@2436
+key presses consumed 0
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=898960496 free_large=6110224 ORI time_ms=22710 ORI DX present=60 draws=6101 shaders=5898 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=922029456 free_large=5438176 ORI time_ms=32071 ORI DX present=360 draws=36695 shaders=11136 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=943001424 free_large=6317120 ORI time_ms=39508 ORI DX present=600 draws=60935 shaders=16037 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=1126725456 free_large=526907600 ORI time_ms=106465 ORI DX present=2400 draws=242735 shaders=47726 scene=1870912143
+ORI time_ms=7924 BC7 blocks=0 ORI DX present=1
+ORI time_ms=22710 BC7 blocks=0 ORI DX present=60
+ORI time_ms=39508 BC7 blocks=0 ORI DX present=600
+ORI time_ms=111829 BC7 blocks=49393385 ORI DX present=2460
+
+# 原版音频线程亲和性映射
+Unity 2018.4.24f1, child 16870
+ORI table functions=158504 imports=204 relocations=700691
+ORI table functions=60964 imports=503 relocations=45341
+ORI guest CPUs=14
+ORI table functions=7300 imports=109 relocations=0
+ORI memory budget=8589934592 available=8100983904 source=MemAvailable
+info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Maleoon 935 (ID=0x20021000)
+ORI DX surface 1280x720
+info:    Buffer size:  1920x1080
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+info:    Buffer size:  1280x720
+ORI Wwise DllMain start
+ORI Wwise DllMain returned true
+ORI Wwise affinity mask=fffffffc available=3fff applied=1fc worker=29
+ORI Wwise affinity mask=fffffffc available=3fff applied=1fc worker=30
+ORI Wwise affinity mask=fffffffc available=3fff applied=1fc worker=31
+ORI Wwise affinity mask=fffffffc available=3fff applied=1fc worker=32
+info:    Buffer size:  1280x720
+ORI consumed keyboard events=1
+ORI consumed keyboard events=2
+ORI consumed keyboard events=3
+ORI consumed keyboard events=4
+ORI consumed keyboard events=5
+ORI consumed keyboard events=6
+ORI consumed keyboard events=7
+ORI consumed keyboard events=8
+ORI consumed keyboard events=9
+ORI consumed keyboard events=10
+ORI consumed keyboard events=11
+ORI consumed keyboard events=12
+ORI consumed keyboard events=13
+ORI consumed keyboard events=14
+ORI consumed keyboard events=15
+ORI consumed keyboard events=16
+ORI consumed keyboard events=17
+ORI consumed keyboard events=18
+ORI consumed keyboard events=19
+ORI consumed keyboard events=20
+ORI consumed keyboard events=21
+ORI consumed keyboard events=22
+ORI consumed keyboard events=23
+ORI consumed keyboard events=24
+ORI consumed keyboard events=25
+ORI consumed keyboard events=26
+ORI consumed keyboard events=27
+ORI consumed keyboard events=28
+ORI consumed keyboard events=29
+ORI consumed keyboard events=30
+ORI consumed keyboard events=31
+ORI consumed keyboard events=32
+ORI consumed keyboard events=33
+ORI consumed keyboard events=34
+ORI consumed keyboard events=35
+ORI consumed keyboard events=36
+ORI consumed keyboard events=37
+ORI halt stage=WinMain code=7 detail=close at=0 extra=21ec metadata=1 workers=40 runs=45
+ORI Wwise index read=160520
+ORI Wwise export lookups=106
+ORI Windows init=2977/2977 UnityMain=1 assembly=1 runtime=1/1 icall=11572 settings=2551408
+ORI DX calls=64000885 level=b000 shaders=47895 failed=10 presents=8684 draws=3631138 scene=3230173211 reads=92156/1018204 queries=7fffffffffffdfff
+END 实验进程已结束，请核对画面和日志
+PhysX mesh cleaning errors 5
+missing script warnings 213
+SoundBanks not located 1
+SoundBanks base path errors 1
+steam_api64 missing 1
+streaming device errors 0
+Wwise SDK 2019.1.7 Build 7135
+child 16870 verified 421 tables 158504 60964 7300
+presents draws shaders scene_bytes
+1 102 5106 34489979
+60 6103 5854 155666463
+600 60937 15763 155666463
+4200 799097 47864 2882863899
+4260 829675 47866 2882863899
+8640 3592782 47895 3230173211
+SPIR-V capability 54 errors 0
+vertex shader errors 10
+pipeline errors 0
+Wwise attached True logged export lookups 24
+heap reserved used free_large at high water 8589934592 1288495568 222267008
+level first reads level0@0 level307@6 level304@2296 level305@2369 level2@2420 level3@2470 level4@2477 level5@2477 level302@3225 level303@3226 level8@3227 level70@4182 level296@6461 level288@6477 level301@7246 level299@7252
+key presses consumed 37
+NullReferenceException 0
+ORI consumed keyboard events=1 after present=3480
+ORI consumed keyboard events=2 after present=3720
+ORI consumed keyboard events=3 after present=3840
+ORI consumed keyboard events=4 after present=4020
+ORI consumed keyboard events=5 after present=4560
+ORI consumed keyboard events=6 after present=4800
+ORI consumed keyboard events=7 after present=4860
+ORI consumed keyboard events=8 after present=4920
+ORI consumed keyboard events=9 after present=5040
+ORI consumed keyboard events=10 after present=5100
+ORI consumed keyboard events=11 after present=5220
+ORI consumed keyboard events=12 after present=5400
+ORI consumed keyboard events=13 after present=5400
+ORI consumed keyboard events=14 after present=5520
+ORI consumed keyboard events=15 after present=5700
+ORI consumed keyboard events=16 after present=5700
+ORI consumed keyboard events=17 after present=5820
+ORI consumed keyboard events=18 after present=5820
+ORI consumed keyboard events=19 after present=5940
+ORI consumed keyboard events=20 after present=6060
+ORI consumed keyboard events=21 after present=6120
+ORI consumed keyboard events=22 after present=6300
+ORI consumed keyboard events=23 after present=6360
+ORI consumed keyboard events=24 after present=6420
+ORI consumed keyboard events=25 after present=7620
+ORI consumed keyboard events=26 after present=7800
+ORI consumed keyboard events=27 after present=7860
+ORI consumed keyboard events=28 after present=7920
+ORI consumed keyboard events=29 after present=8040
+ORI consumed keyboard events=30 after present=8040
+ORI consumed keyboard events=31 after present=8160
+ORI consumed keyboard events=32 after present=8280
+ORI consumed keyboard events=33 after present=8280
+ORI consumed keyboard events=34 after present=8400
+ORI consumed keyboard events=35 after present=8400
+ORI consumed keyboard events=36 after present=8460
+ORI consumed keyboard events=37 after present=8460
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=898960496 free_large=6110224 ORI time_ms=21459 ORI DX present=60 draws=6103 shaders=5854 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=922029456 free_large=5438176 ORI time_ms=30664 ORI DX present=360 draws=36697 shaders=11006 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=943001424 free_large=6317120 ORI time_ms=38031 ORI DX present=600 draws=60937 shaders=15763 scene=155666463
+ORI memory queries=3 unloads=0
+ORI heap reserved=8589934592 used=1126725456 free_large=529004784 ORI time_ms=102735 ORI DX present=2400 draws=242737 shaders=47764 scene=1870912143
+ORI memory queries=7 unloads=0
+ORI heap reserved=8589934592 used=1210813968 free_large=434771584 ORI time_ms=128351 ORI DX present=2520 draws=253908 shaders=47816 scene=2467743431
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217173024 free_large=270885808 ORI time_ms=180744 ORI DX present=3420 draws=402833 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217173024 free_large=270885808 ORI time_ms=184997 ORI DX present=3480 draws=432294 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217176624 free_large=270885808 ORI time_ms=193555 ORI DX present=3600 draws=491346 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217176624 free_large=270885808 ORI time_ms=197878 ORI DX present=3660 draws=520985 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217176624 free_large=270885808 ORI time_ms=202163 ORI DX present=3720 draws=550629 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217177312 free_large=262497104 ORI time_ms=207128 ORI DX present=3780 draws=583754 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217177312 free_large=262497104 ORI time_ms=211890 ORI DX present=3840 draws=618252 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217178736 free_large=262497104 ORI time_ms=221227 ORI DX present=3960 draws=682061 shaders=47864 scene=2642412543
+ORI memory queries=7 unloads=2
+ORI heap reserved=8589934592 used=1217178736 free_large=262497104 ORI time_ms=225897 ORI DX present=4020 draws=712069 shaders=47864 scene=2642412543
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284325104 free_large=321834000 ORI time_ms=241301 ORI DX present=4200 draws=799097 shaders=47864 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284407760 free_large=319736816 ORI time_ms=251235 ORI DX present=4320 draws=861364 shaders=47866 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284410256 free_large=319736816 ORI time_ms=261755 ORI DX present=4440 draws=928185 shaders=47866 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284461344 free_large=316591024 ORI time_ms=305231 ORI DX present=4800 draws=1177219 shaders=47866 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284500320 free_large=314493840 ORI time_ms=351324 ORI DX present=5160 draws=1437837 shaders=47866 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284563392 free_large=313445232 ORI time_ms=370911 ORI DX present=5280 draws=1543150 shaders=47866 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284563472 free_large=311348048 ORI time_ms=391137 ORI DX present=5400 draws=1653940 shaders=47866 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284579936 free_large=311348048 ORI time_ms=410207 ORI DX present=5520 draws=1760810 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284581232 free_large=311348048 ORI time_ms=427592 ORI DX present=5640 draws=1860402 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284581232 free_large=311348048 ORI time_ms=445338 ORI DX present=5760 draws=1960439 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284581232 free_large=311348048 ORI time_ms=463437 ORI DX present=5880 draws=2062383 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284582288 free_large=311348048 ORI time_ms=481631 ORI DX present=6000 draws=2163965 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284582288 free_large=311348048 ORI time_ms=499907 ORI DX present=6120 draws=2266171 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284582288 free_large=311348048 ORI time_ms=517382 ORI DX present=6240 draws=2365381 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1284583280 free_large=311348048 ORI time_ms=534239 ORI DX present=6360 draws=2464478 shaders=47868 scene=2882863899
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1287040816 free_large=251152592 ORI time_ms=553473 ORI DX present=6480 draws=2550919 shaders=47868 scene=3024184447
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1287057280 free_large=251152592 ORI time_ms=556794 ORI DX present=6600 draws=2560399 shaders=47868 scene=3077062487
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1287404160 free_large=264324896 ORI time_ms=569489 ORI DX present=7200 draws=2607799 shaders=47868 scene=3077069655
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288160608 free_large=223624368 ORI time_ms=581806 ORI DX present=7260 draws=2618353 shaders=47870 scene=3156289047
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288322608 free_large=214361968 ORI time_ms=605082 ORI DX present=7440 draws=2719745 shaders=47895 scene=3160294087
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288409184 free_large=205973264 ORI time_ms=645591 ORI DX present=7740 draws=2912502 shaders=47895 scene=3160294087
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288409184 free_large=213808672 ORI time_ms=700859 ORI DX present=8160 draws=3194525 shaders=47895 scene=3160294087
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288409184 free_large=232779552 ORI time_ms=718563 ORI DX present=8280 draws=3285053 shaders=47895 scene=3160294087
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288409184 free_large=232779552 ORI time_ms=727960 ORI DX present=8340 draws=3332534 shaders=47895 scene=3160294087
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288495568 free_large=222267008 ORI time_ms=739478 ORI DX present=8400 draws=3385073 shaders=47895 scene=3230173211
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288495568 free_large=221218400 ORI time_ms=749865 ORI DX present=8460 draws=3436952 shaders=47895 scene=3230173211
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288495568 free_large=221218400 ORI time_ms=760126 ORI DX present=8520 draws=3488418 shaders=47895 scene=3230173211
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288495568 free_large=221218400 ORI time_ms=770609 ORI DX present=8580 draws=3540443 shaders=47895 scene=3230173211
+ORI memory queries=8 unloads=2
+ORI heap reserved=8589934592 used=1288495568 free_large=221218400 ORI time_ms=780870 ORI DX present=8640 draws=3592782 shaders=47895 scene=3230173211
+ORI time_ms=6961 BC7 blocks=0 ORI DX present=1
+ORI time_ms=21459 BC7 blocks=0 ORI DX present=60
+ORI time_ms=38031 BC7 blocks=0 ORI DX present=600
+ORI time_ms=176335 BC7 blocks=55128823 ORI DX present=3360
+ORI time_ms=180744 BC7 blocks=55128823 ORI DX present=3420
+ORI time_ms=184997 BC7 blocks=55128823 ORI DX present=3480
+ORI time_ms=189272 BC7 blocks=55128823 ORI DX present=3540
+ORI time_ms=193555 BC7 blocks=55128823 ORI DX present=3600
+ORI time_ms=197878 BC7 blocks=55128823 ORI DX present=3660
+ORI time_ms=241301 BC7 blocks=61485824 ORI DX present=4200
+ORI time_ms=246178 BC7 blocks=61485824 ORI DX present=4260
+ORI time_ms=251235 BC7 blocks=61485824 ORI DX present=4320
+ORI time_ms=268267 BC7 blocks=61485824 ORI DX present=4500
+ORI time_ms=305231 BC7 blocks=61485824 ORI DX present=4800
+ORI time_ms=481631 BC7 blocks=61485824 ORI DX present=6000
+ORI time_ms=780870 BC7 blocks=66133422 ORI DX present=8640
+# PC 堆和原版插件 ARM64 .text SHA-256
+c4d485920541d59055eda5be20c46fa52bc3e422601de2cb9245cc260d232bfc
+
+# 首次出帧版 ARM64 .text SHA-256
+523025c9ae3bcd782199bdd9d8540b5f302b7bf4c8d02bdfc1a550482db5eaf8
+# 3 秒 CPU 周期采样，窗口为场景切换中的大纹理处理。非整场帧率。
+[ Sample records: 644, Non sample records: 4326 ]
+[ Sample lost: 0, Non sample lost: 0 ]
+Samples Count: 644
+Event Count: 8133679659
+66.89% 5440473637 0xaae5484
+23.16% 1884163006 0xaae57a0
+5.58% 453922032 0xa8a0c00
+1.33% 108303686 0xaace828
+0xa8a0c00 F_16074eb50 a8999f8 76cc
+0xaace828 F_160767490 aacd708 e3b4
+0xaae5484 F_160768840 aae491c 1a68
+0xaae57a0 F_160768840 aae491c 1a68
+# 两种解码路径的合成块测试
+ARM64 instructions for eight synthetic blocks, reference 58149 fast 13376
+4103 fast blocks and 2 fallback blocks passed, bit-exact RGBA8 and guards
+# 标题和菜单版 ARM64 .text SHA-256
+5ce24bd7dba46950ebc35e0dcb35b6cc3c7c36d788fe05d5f12881b18a223157
+# 3 秒菜单阶段 CPU 采样
+[ Sample records: 731, Non sample records: 4323 ]
+[ Sample lost: 0, Non sample lost: 0 ]
+Samples Count: 731
+Event Count: 8267827166
+DllNotFoundException: Unable to load DLL 'AkSoundEngine' 21
+NullReferenceException: 312
+[eh] caught at 2630
+# dx7 ARM64 .text SHA-256
+0e938c7ac6c8f0f09f66f96d71b6eaaa4bfd0537f4bafa7be5b2162a726b36cc
+# dx9 ARM64 .text SHA-256
+d591cc606073d876be3c3bcf4286cfa1f698d0a193dbd16ca8bc302b2d9ed539
+# dx10 ARM64 .text SHA-256
+14a223cdf85a8875b71ab7beb045a1670d3f6de533808a62edf41817d84954d8
+# dx13 ARM64 .text SHA-256
+20178341679f227c4740c14f5d1c46a8b98911604d5b376df67fc5f818cb6c12
+# dx15 ARM64 .text SHA-256
+09a589944f6eb4ed565a10dbfdb0445325ad1419487a9f8cca1861917ebe3fc7
+# dx16 ARM64 .text SHA-256
+fb76eda6011ff6ded4edc8b2fd44af0ed45f8c7935d73d5d672723ac80152f03
+# dx8 ARM64 .text SHA-256
+5dafb2674bf71959e5646ca9544677a4aa501a7461dfbd41746e80c735721622
+# 私有调试安装包 SHA-256
+82a7911baa0dd0b309815a3baa48a6fff4f44592494e2f32d68b5ba8e4be5930  dx10.hap
+3f55faeb43f4773cdeda32184f611ad13332aebcffccb5ecabb26fde60a0aec5  dx13.hap
+19d9bc99c5fabea8ebd2fe2d9d6055db27d2a3ec7042824aea4b3fc436cdf77b  dx15.hap
+744cf1645482bdcc361af3b4896bfa7005bd187b2f1c6686dda71533ed0d6847  dx16.hap
+897dbbcf330bbd70858f7e64814de78174496d10cbc1bae22c1747e187fe68b4  dx5.hap
+fbe185bea84787ed566e54c501a9ee8ff828356ada4c62308c5df7a120d6695d  dx6.hap
+f2da70fc09c168df405238d49c79e826b4cc681b956673fe69d2bb9a5e052955  dx7.hap
+582f7511a47bda1b3eef8b416e59f60f16e0d9566cc3814c38fbda1abbf69e16  dx8.hap
+c59375ef3b8be88aa14c3d6aaa91b4a2d2c5d1e44d537d599c8feef3c0d65297  dx9.hap
+# 开发机分配器测试，每种策略先保留脏页再模拟清零，单位字节
+high_water 15314944 after_120_pairs 48679920 reused 0
+high_water 15314944 after_120_pairs 48679920 reused 0
+high_water 8392752 after_120_pairs 8392752 reused 1
+high_water 8392752 after_120_pairs 8392752 reused 1
