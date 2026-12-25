@@ -1,0 +1,515 @@
+--- a/native/player/portmaster-ohos.patch
++++ b/native/player/portmaster-ohos.patch
+@@ -377,10 +377,16 @@
+ @@ -301,0 +302,2 @@
+ +            if (a[0] == EGL_SURFACE_TYPE) window = a[1] & 0x0004; // EGL_WINDOW_BIT
+ +            if (a[0] == 0x3021) alpha = 1; // EGL_ALPHA_SIZE
+-@@ -305,0 +308,7 @@
++@@ -305,0 +308,13 @@
+ +        // Unity 2017 prefers RGBX. The OHOS RGBA window rejects it with EGL_BAD_MATCH.
+ +        const char *version = getenv("UA_UNITY_VERSION");
+-+        if (window && !alpha && n < 126 && version && !strncmp(version, "2017.", 5)) {
+++        const int ori = version && !strcmp(version, "2018.4.24f1");
+++        if (ori && window) {
+++            for (int i = 0; i < n; i += 2)
+++                if (filtered[i] == 0x3021 && filtered[i+1] < 8) filtered[i+1] = 8;
+++            fprintf(stderr, "ORI eglChooseConfig window RGBA8 alpha_attr=%d\n", alpha);
+++        }
+++        if (window && !alpha && n < 126 && version && (ori || !strncmp(version, "2017.", 5))) {
+ +            filtered[n++] = 0x3021;
+ +            filtered[n++] = 8;
+ +        }
+--- a/native/player/texture.c
++++ b/native/player/texture.c
+@@ -1,5 +1,6 @@
+ // Desktop builds may request S3TC or BC7 even on a GLES device that does
+ // not expose them. Keep the original mips, color space and subimage offsets.
++#include <EGL/egl.h>
+ #include <GLES3/gl3.h>
+ #include <GLES2/gl2ext.h>
+ #include <stdbool.h>
+@@ -134,7 +135,23 @@
+     perf_finish(start, PERF_TEXTURE);
+ }
+
++// The 2018.4 player requests core entry points through eglGetProcAddress.
++static const GLubyte *player_string(GLenum name)
++{
++    const GLubyte *text = glGetString(name);
++    static _Thread_local unsigned queries;
++    if (++queries <= 8) {
++        fprintf(stderr, "ORI glGetString(%#x) context=%p core=%p egl=%p result=%p\n",
++                name, eglGetCurrentContext(), glGetString, eglGetProcAddress("glGetString"), text);
++        if (text && name != GL_EXTENSIONS && eglGetCurrentContext())
++            fprintf(stderr, "ORI GPU %.100s\n", text);
++    }
++    return text;
++}
++
+ const so_shim texture_shims[] = {
++    {"glGetString", (void *)player_string},
++    {"glGetStringi", (void *)glGetStringi},
+     {"glCompileShader", (void *)compile_shader},
+     {"glLinkProgram", (void *)link_program},
+     {"glTexImage2D", (void *)upload},
+--- a/native/src/prepare.rs
++++ b/native/src/prepare.rs
+@@ -1,3 +1,4 @@
++include!("metadata.rs");
+ use crate::{c_char, fingerprint, CStr, CString};
+ use androiddata::winbcl::{assembly_version, is_class_library, is_win32_profile};
+ use serde_json::{json, Value};
+@@ -90,11 +91,11 @@
+             || sizes.iter().any(|(file, size)| {
+                 fs::metadata(pack.join(file)).map(|m| m.len()).ok() != size.as_u64()
+             })
+-            || !pack.join("Managed/mscorlib.dll").is_file()
++
+         {
+             return Err("已准备的数据包发生变化，请重新生成".into());
+         }
+-        select_profile(&player, &pack)?;
++
+         if streaming == "loose" && !pack.join(crate::catalog::READY).exists() {
+             crate::catalog::finish(&pack)?;
+         }
+@@ -105,13 +106,7 @@
+     let active = pack;
+     let pack = root.join("Package.next");
+     let previous = root.join("Package.previous");
+-    let db = game.join("Managed/Assembly-CSharp.dll");
+-    let before = if db.exists() {
+-        Some(fingerprint(&db)?)
+-    } else {
+-        None
+-    };
+-
++    let il = root.join("Source/Compiled");
+     let settings = json!({
+         "steps": ["shaders", "settings", "audio"],
+         "settings": {"graphics_apis": [graphics_api]},
+@@ -124,8 +119,19 @@
+         config: config.to_string_lossy().into_owned(),
+         ..Default::default()
+     };
+-    convert::cli::run(&cli)?;
+-    let mut argv = [
++    let staged = il.join("Data/Managed/Metadata/global-metadata.dat");
++    if !staged.is_file() {
++        if fingerprint(&game.join("globalgamemanagers"))? != "86e39b4f7b7ef28e2ec1a1c006428e9ad614fd928633adfa043d8a46b3db4984" {
++            return Err("原始游戏配置不匹配".into());
++        }
++        stage_il2cpp(&game, &il)?;
++        convert::cli::run(&cli)?;
++    }
++    if fingerprint(&game.join("globalgamemanagers"))? != "a5b8179d8769d36dd2e7811185aee17027d5a4acd90bc906a1018c210dbf5f2a"
++        || fingerprint(&staged)? != "c3704eeaab71f0199cfda92dd209799a168bf0f9229e8eb8becd0446d52b35be" {
++        return Err("资源转换输入不匹配".into());
++    }
++    let argv = [
+         "--src",
+         &cli.data,
+         "--pkg",
+@@ -136,7 +142,9 @@
+         "Game",
+         "--package",
+         "com.yiyi.unitylauncher",
+-        "--mono64",
++        "--no-inline-textures",
++        "--il2cpp",
++        &il.to_string_lossy(),
+         "--streaming-assets",
+         streaming,
+         "--pack",
+@@ -145,26 +153,10 @@
+         &pack.to_string_lossy(),
+     ]
+     .map(str::to_string).to_vec();
+-    // The ARM64 bridge runs a 4.x profile. Supply framework DLLs at pack time
+-    // so the archived data and the child process use the same assembly set.
+-    if androiddata::android_data::dotnet_level(&cli.data) == Some(2) {
+-        let profile = player.join("Bcl");
+-        for name in port::config::MONO64_CLASSLIBS {
+-            let path = profile.join(name);
+-            if !path.is_file() {
+-                return Err(format!("旧版 Mono 需要 4.x 类库 {name}").into());
+-            }
+-            argv.push("--managed-file".into());
+-            argv.push(path.to_string_lossy().into_owned());
+-        }
+-    }
+-    if stale_galaxy_entry(&game) {
+-        argv.extend(["--drop-missing-assembly".into(), "GalaxyCSharp.dll".into()]);
+-    }
+     androiddata::android_data_main(&argv).map_err(|e| format!("打包失败 {e:?}"))?;
+     let manifest_path = pack.join("android_package.json");
+     let mut manifest: Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
+-    if manifest["scripting"] != "mono"
++    if manifest["scripting"] != "il2cpp"
+         || manifest["abi"] != "arm64-v8a"
+         || manifest["unity_version"] != source
+         || manifest["streaming_assets"]["mode"].as_str().unwrap_or("obb") != streaming
+@@ -189,24 +181,6 @@
+     if !pack.join("Game.apk").is_file() {
+         return Err("找不到游戏主资源包".into());
+     }
+-    let managed = pack.join("Managed");
+-    fs::create_dir_all(&managed)?;
+-    for file in fs::read_dir(out.join("Game/assets/bin/Data/Managed"))? {
+-        let file = file?;
+-        if file.file_type()?.is_file() {
+-            fs::copy(file.path(), managed.join(file.file_name()))?;
+-        }
+-    }
+-    if !managed.join("mscorlib.dll").is_file() {
+-        return Err("缺少 Mono 核心库".into());
+-    }
+-    if let Some(hash) = before {
+-        if fingerprint(&managed.join("Assembly-CSharp.dll"))? != hash {
+-            return Err("生成后的主程序集不符".into());
+-        }
+-    }
+-    select_profile(&player, &pack)?;
+-    crate::catalog::finish(&pack)?;
+     fs::write(
+         pack.join("ready-4.json"),
+         json!({"unity":version.to_string(), "archives": sizes}).to_string(),
+--- a/native/player/game_host.c
++++ b/native/player/game_host.c
+@@ -46,6 +46,7 @@
+ }
+
+ static atomic_int frames;
++static void (*presented)(void);
+
+ // A swap can block in the compositor. Count wall time and the submitting
+ // thread's CPU clock separately. Neither measures GPU time or screen FPS.
+@@ -115,6 +116,7 @@
+     reset_window_depth();
+     int n = atomic_fetch_add(&frames, 1) + 1;
+     if (n == 1) {
++        presented();
+         // The first successful swap identifies the actual rendering thread.
+         QoS_Level before = QOS_DEFAULT, after = QOS_DEFAULT;
+         int had_qos = !OH_QoS_GetThreadQoS(&before);
+@@ -269,15 +271,16 @@
+             setenv("MONO_IOMAP", "drive", 1);
+         }
+     }
+-    // The bridge looks for System.Native and MonoPosixHelper beside this file.
+     char runtime[PATH_MAX];
+-    snprintf(runtime, sizeof runtime, "%s/libmonoboehm-2.0.so", lib);
+-    setenv("UA_MONO64_RUNTIME", runtime, 1);
++    snprintf(runtime, sizeof runtime, "%s/libil2cpp.so", lib);
+     setenv("UA_UNITY_VERSION", version, 1);
+-    void *mono = dlopen(runtime, RTLD_NOW | RTLD_GLOBAL);
+-    if (!mono) return dlerror();
+-    perf_observe_gc(mono);
+-    if (mono64_init(lib, "mono", version, 0) < 0) return "无法启动 Mono 桥";
++    void *arm = dlopen(runtime, RTLD_NOW | RTLD_GLOBAL);
++    if (!arm) return dlerror();
++    void (*configure)(const char *) = dlsym(arm, "ori_configure");
++    presented = dlsym(arm, "ori_presented");
++    if (!configure || !presented) return "缺少实验入口";
++    configure(root);
++    so_map_library("libil2cpp.so", runtime);
+     // Discord RPC is optional on desktop. Without its client, no presence
+     // updates or callbacks are delivered.
+     so_register_fake_lib("discord-rpc", plugstub_discord_rpc);
+@@ -308,10 +311,6 @@
+     struct pixels initial = {width, height};
+     atomic_store(&game_display.size, initial);
+     atomic_store(&game_display.mode, atoi(full) ? 1 : 3);
+-    // mono64_init loads the bridge RTLD_GLOBAL for this child only.
+-    configure_screen_fn configure = (configure_screen_fn)dlsym(RTLD_DEFAULT, "oh_configure_screen");
+-    if (!configure) return "无法初始化 Unity 显示接口";
+-    configure(&game_display, modes, hz, !strncmp(version, "2017.", 5));
+     android_vsync_set_refresh_rate(hz);
+     framerate_init("desktop", hz);
+     so_set_dlsym_hook(framerate_dlsym_hook);
+--- a/native/player/player.cmake
++++ b/native/player/player.cmake
+@@ -18,14 +18,6 @@
+ if(patch_error)
+     message(FATAL_ERROR "PortMaster OHOS patch did not apply. Check both pinned submodules.")
+ endif()
+-
+-set_source_files_properties("${T}/mono64/il2cpp_mono.c" PROPERTIES
+-    COMPILE_DEFINITIONS il2cpp_add_internal_call=ua_add_internal_call)
+-add_library(il2cpp SHARED "${T}/mono64/il2cpp_mono.c" "${CMAKE_CURRENT_LIST_DIR}/desktop.c"
+-    "${CMAKE_CURRENT_LIST_DIR}/screen.c")
+-target_include_directories(il2cpp PRIVATE "${R}/mono64" "${CMAKE_CURRENT_LIST_DIR}")
+-set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
+-target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)
+
+ set(STEAM_HEADERS "${ROOT}/.local/steam")
+ if(NOT EXISTS "${STEAM_HEADERS}/channel.h")
+--- a/launcher/entry/src/main/ets/pages/Index.ets
++++ b/launcher/entry/src/main/ets/pages/Index.ets
+@@ -641,7 +641,7 @@
+                   .onClick(() => this.testGame(plan.game, 'bridge'))
+               }
+               if (plan.actions.includes('player')) {
+-                Button('加载播放器')
++                Button(plan.game.id === 'e0f49beaf426d30177737489c32555dfac2a75127067176390b2436113d2c6b9' ? '清理本轮实验' : '加载播放器')
+                   .enabled(!this.testing && !this.scanning)
+                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                   .onClick(() => this.testGame(plan.game, 'player'))
+--- a/launcher/entry/src/main/ets/pages/Runtime.ets
++++ b/launcher/entry/src/main/ets/pages/Runtime.ets
+@@ -15,7 +15,7 @@
+ async function prepareLaunch(plan: RuntimePlan, context: common.UIAbilityContext, message: string,
+   progress: (line: string) => void): Promise<RunResult> {
+   const game = plan.game;
+-  const root = context.filesDir + '/builds/' + game.id;
++  const root = context.cacheDir + '/' + game.id + '/OriUnityTrial';
+   const pack = readPackage(root);
+   // Conversion may take minutes. Do not mix newly changed source files with this plan.
+   const current = await verifySource(game);
+@@ -25,6 +25,10 @@
+   }
+   if (plan.assetLayout === 'desktop') await stageDesktopData(root, game);
+   const dir = await prepareEngine(context, plan);
++  if (game.backend === 'il2cpp') {
++    await fs.copyFile(game.data + '/il2cpp_data/Metadata/global-metadata.dat', root + '/global-metadata.dat');
++    await fs.copyFile(game.dir + '/GameAssembly.dll', root + '/GameAssembly.dll');
++  }
+   const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
+   fs.closeSync(log);
+   const session = [dir, root, plan.player!.version, pack.build_id, plan.assetLayout, plan.executionMode].join('\n');
+@@ -59,6 +63,11 @@
+   const launch = launchesGame(plan.executionMode);
+   const mode = launch ? 'assets' : plan.executionMode;
+   if (!mode) throw new Error('未选择运行方式。');
++  if (mode === 'player' && game.id === 'e0f49beaf426d30177737489c32555dfac2a75127067176390b2436113d2c6b9') {
++    const testDir = context.cacheDir + '/' + game.id + '/OriUnityTrial';
++    if (await fs.access(testDir)) await fs.rmdir(testDir);
++    return { message: '已清理独立实验目录' };
++  }
+   const location = mode === 'assets' ? await stageAssets(context, plan) :
+     mode === 'player' ? await prepareEngine(context, plan) : await prepareManaged(context, plan);
+   const path = context.cacheDir + '/' + mode + '-' + game.id + '.log';
+--- a/launcher/entry/src/main/ets/pages/RuntimePlan.ts
++++ b/launcher/entry/src/main/ets/pages/RuntimePlan.ts
+@@ -90,6 +90,12 @@
+ }
+
+ function nativeRequirements(game: Game, player: Player | undefined, actions: RuntimeAction[]): string[] {
++  if (game.id === 'e0f49beaf426d30177737489c32555dfac2a75127067176390b2436113d2c6b9' &&
++      game.backend === 'il2cpp' && game.arch === 'x86_64' && player?.version === '2018.4.24f1') {
++    actions.push('assets', 'player');
++    if (player.files.includes('bridge.enabled')) actions.push('native');
++    return [];
++  }
+   if (game.backend === 'il2cpp') {
+     // The signed player can initialize without loading any desktop code.
+     // A working player alone cannot execute the game's native assembly.
+@@ -131,7 +137,7 @@
+   } else {
+     player = players.find((p: Player) => p.version === playerVersion(game));
+     missing = nativeRequirements(game, player, actions);
+-    if (!missing.length && steamPlugins.present) {
++    if (!missing.length && steamPlugins.present && game.backend === 'mono') {
+       actions.push('offline');
+       if (steamAppId(game, steamPlugins)) actions.push('nativeSteam');
+     }
+@@ -158,6 +164,7 @@
+     return '原生启动不可用 · ' + (plan.player && plan.game.backend === 'mono' ? 'Unity ' + plan.player.version + ' 缺少 ' : '') +
+       plan.missingFeatures.join('、');
+   }
++  if (plan.game.backend === 'il2cpp') return 'IL2CPP 双向调用实验 · 独立缓存';
+   const layout = plan.assetLayout === 'pending' ? '启动时核对资源布局' :
+     plan.assetLayout === 'desktop' ? '桌面资源目录' : '归档资源';
+   const match = plan.player && plan.player.version !== plan.game.unity ?
+--- a/launcher/entry/src/main/ets/pages/Library.ets
++++ b/launcher/entry/src/main/ets/pages/Library.ets
+@@ -151,24 +151,11 @@
+
+ export async function stageAssets(context: common.UIAbilityContext, plan: RuntimePlan): Promise<string> {
+   const game = plan.game;
+-  const root = context.filesDir + '/builds/' + game.id;
++  const root = context.cacheDir + '/' + game.id + '/OriUnityTrial';
+   const selected = plan.player!;
+   const folder = selected.folder;
+   const player = root + '/AndroidPlayer';
+-  const bcl = player + '/Bcl';
+-  const stamp = selected.bcl.find((name: string) => name.startsWith('core-'));
+-  if (!(await fs.access(bcl + '/mscorlib.dll')) || (stamp && !(await fs.access(bcl + '/' + stamp)))) {
+-    if (await fs.access(bcl)) await fs.rmdir(bcl);
+-    await fs.mkdir(bcl, true);
+-    const profile = folder + '/Bcl';
+-    for (const name of selected.bcl) {
+-      if (name.endsWith('.dll') && name !== 'mscorlib.dll') {
+-        await copyModule(context, profile, bcl, name);
+-      }
+-    }
+-    await copyModule(context, profile, bcl, 'mscorlib.dll');
+-    if (stamp) await copyModule(context, profile, bcl, stamp);
+-  }
++  if (!(await fs.access(player))) await fs.mkdir(player, true);
+   const active = root + '/Package';
+   const previous = root + '/Package.previous';
+   if (await fs.access(previous) && !(await fs.access(active))) {
+@@ -177,14 +164,12 @@
+   if (await fs.access(active + '/ready-4.json') && matchesPackage(plan, readPackage(root))) {
+     return conversionParams(plan, root, true);
+   }
+-  const managed = player + '/Variations/il2cpp/Managed';
+-  if (!(await fs.access(managed))) {
+-    await fs.mkdir(managed, true);
+-  }
+-  for (const name of selected.files) {
+-    if (name.endsWith('.dll')) {
+-      await copyModule(context, folder, managed, name);
+-    }
++  if (await fs.access(root + '/Source/Compiled/il2cpp.json') && await fs.access(root + '/Output/Game')) {
++    // A failure during packaging leaves the converted copy intact.
++    for (const scratch of [root + '/Output', root + '/Package.next']) {
++      if (await fs.access(scratch)) await fs.rmdir(scratch);
++    }
++    return conversionParams(plan, root, false);
+   }
+   const resources = player + '/Data/Resources';
+   if (!(await fs.access(resources))) {
+@@ -207,6 +192,7 @@
+     if (await fs.access(scratch)) await fs.rmdir(scratch);
+   }
+   await fs.mkdir(source);
++  console.info('ORI staging source');
+   await fs.copyDir(game.data, source);
+   if (name !== 'Game_Data') {
+     await fs.rename(source + '/' + name, source + '/Game_Data');
+--- a/.local/setup-rs/crates/androiddata/src/android_data.rs
++++ b/.local/setup-rs/crates/androiddata/src/android_data.rs
+@@ -782,11 +782,11 @@
+     let v = UV::of_data(&src).map_err(|e| uns(e.0))?;
+     ctx.unity = UV::check(v, ctx.args.any_unity_version).map_err(|e| uns(e.0))?;
+     let gm = py::join(&src, "Managed");
+-    if !is_dir(&gm)
++    if ctx.args.il2cpp.is_none() && (!is_dir(&gm)
+         || !listdir(&gm)
+             .unwrap_or_default()
+             .iter()
+-            .any(|n| n.ends_with(".dll"))
++            .any(|n| n.ends_with(".dll")))
+     {
+         let il2cpp: Vec<&str> = [
+             "il2cpp_data",
+@@ -1038,6 +1038,7 @@
+         bex,
+         act,
+     ));
++    if ctx.args.il2cpp.is_none() {
+     let backend = if ctx.args.il2cpp.is_some() || ctx.args.mono64 {
+         "il2cpp"
+     } else {
+@@ -1130,6 +1131,7 @@
+             };
+             items.push(item(format!("{data}/Managed/etc/{rel}"), s, act));
+         }
++    }
+     }
+     let sa = py::join(&src, "StreamingAssets");
+     for (r, _, mut fs) in paths::walk(&sa, true) {
+--- a/.local/setup-rs/crates/androiddata/src/ggm.rs
++++ b/.local/setup-rs/crates/androiddata/src/ggm.rs
+@@ -207,6 +207,31 @@
+     Ok(())
+ }
+
++pub fn ori_stripped(missing: &[String]) -> bool {
++    missing == [
++                    "Unity.MemoryProfiler.dll", "UnityEngine.Timeline.dll", "UnityEngine.Networking.dll",
++                    "UnityEngine.SpatialTracking.dll", "AmplifyColor.dll", "SteamworksManaged.dll",
++                    "LibTessDotNet.dll", "LostPolygon.SpriteSharp.Clipper.dll"
++                ]
++}
++
++// Only for the hash-checked Ori settings file. Normalize the extra zero
++// fields before editing it with the stock Android player schema.
++fn ori_settings(sf: &mut unityfs::SerializedFile, pid: i64, size: usize, offset: usize, extra: usize) -> Result<(), Stop> {
++    let mut data = sf.original_bytes(pid)?;
++    if data.len() != size || data[offset..offset + extra].iter().any(|&x| x != 0) {
++        return Err(Stop::Exit("Unexpected Ori settings layout".into()));
++    }
++    data.drain(offset..offset + extra);
++    let tree = sf.typetree_of(pid)?;
++    let value = sf.read_value(&tree, &data)?;
++    if sf.write_value(&tree, &value)? != data {
++        return Err(Stop::Exit("Ori settings roundtrip mismatch".into()));
++    }
++    sf.set_raw(pid, data)?;
++    Ok(())
++}
++
+ /// edit_globalgamemanagers: the file's new bytes and the notes.
+ pub fn edit(src: &Path, ctx: &mut Ctx) -> Result<(Vec<u8>, Vec<String>), Stop> {
+     let a = ctx.args.clone();
+@@ -251,7 +276,10 @@
+                 }
+             }
+             "GraphicsSettings" => {
+-                let mut t = sf.read_typetree(pid)?;
++                if a.il2cpp.is_some() {
++                    ori_settings(sf, pid, 607, 0x1cc, 48)?;
++                }
++                let mut t = sf.current_typetree(pid)?;
+                 let Some(d) = t
+                     .get_mut("m_ShaderDefinesPerShaderCompiler")
+                     .and_then(Value::as_array_mut)
+@@ -329,7 +357,11 @@
+                     sf.save_typetree(pid, &t)?;
+                     missing.retain(|x| !a.drop_missing_assembly.contains(x));
+                 }
+-                if !missing.is_empty() {
++                // This IL2CPP build embeds a pre-stripping assembly list. Keep it
++                // intact, but reject a different set of missing application modules.
++                if a.il2cpp.is_some() && ori_stripped(&missing) {
++                    notes.push(format!("IL2CPP: absent from original metadata: {}", list_repr(&missing)));
++                } else if !missing.is_empty() {
+                     return Err(Stop::Exit(format!(
+                         "MonoManager lists assemblies missing from Managed/: {}",
+                         list_repr(&missing)
+@@ -420,6 +452,10 @@
+                 crate::video::map_shader(sf, ctx.video_shader_pid.unwrap(), &mut notes)?;
+             }
+             // (a game moved to another line: below, once it has that line's settings)
++            "PlayerSettings" if a.il2cpp.is_some() => {
++                ori_settings(sf, pid, 608, 0x230, 4)?;
++                player_settings(ctx, sf, pid, true, &mut notes)?;
++            }
+             "PlayerSettings" if !moved => player_settings(ctx, sf, pid, false, &mut notes)?,
+             _ => {}
+         }
+--- a/.local/setup-rs/crates/androiddata/src/pack.rs
++++ b/.local/setup-rs/crates/androiddata/src/pack.rs
+@@ -491,6 +491,7 @@
+             .cloned()
+             .unwrap_or(Json::Null);
+         res.set("abi", abi);
++        res.set("scripting", "il2cpp".into());
+     } else if ctx.args.mono64 {
+         res.set("abi", "arm64-v8a".into());
+         res.set("scripting", "mono".into());
+--- a/.local/setup-rs/crates/androiddata/src/verify.rs
++++ b/.local/setup-rs/crates/androiddata/src/verify.rs
+@@ -178,7 +178,7 @@
+         };
+         let (game, engine) = ggm::split_assemblies(&names, Some(ctx.written_unity()));
+         let miss: Vec<String> = game.iter().filter(|a| !have(a)).cloned().collect();
+-        if !miss.is_empty() {
++        if !miss.is_empty() && !(il2cpp && ggm::ori_stripped(&miss)) {
+             bad.push(("Managed".into(), format!("missing {}", list_repr(&miss))));
+         }
+         let skip: Vec<String> = engine.iter().filter(|a| !have(a)).cloned().collect();
+--- a/.local/setup-rs/crates/pkgzip/src/zipwrite.rs
++++ b/.local/setup-rs/crates/pkgzip/src/zipwrite.rs
+@@ -15,7 +15,7 @@
+ const AHEAD: usize = 3;
+
+ /// libunity reads archives with fopen/fseek(long)/ftell: 32-bit offsets.
+-pub const ZIP_LIMIT: u64 = (1 << 31) - 1;
++pub const ZIP_LIMIT: u64 = 0xff000000;
+
+ /// An entry's data: a file's, or bytes of its own.
+ pub enum Src {

@@ -31,9 +31,14 @@ boot += '\nstatic CPU *guest_main(void) {\n' + boot[a:b] + '''
 entry = 'void call_ind_slow(CPU *c, uint64_t target) {'
 assert boot.count(entry) == 1
 boot = boot.replace(entry, entry + '''
+#ifdef ORI_UNITY
+    if (unity_callback(c, target)) return;
+#else
     if (target == probe_token) {
         c->rax = native_probe();
         c->rsp += 8;
         return;
-    }''')
+    }
+#endif
+''')
 (out / 'runtime.inc').write_text(boot)

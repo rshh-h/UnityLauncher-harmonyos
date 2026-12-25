@@ -25,12 +25,15 @@ def sections(stream):
             digest.update(stream.read(min(size-i,1024*1024)))
         result[name]=(address,size,digest.hexdigest())
     return result
-with ZipFile('test.hap') as z:
-    assert b'ORI dlopen' in z.read('libs/arm64-v8a/libplayer.so')
-    assert b'/Recompile' in z.read('ets/modules.abc')
-    assert not any(n.endswith(('GameAssembly.dll','global-metadata.dat')) for n in z.namelist())
-    with z.open('libs/arm64-v8a/liboriarm.so') as lib,open('liboriarm.so','rb') as original:
-        left=sections(lib)
-        right=sections(original)
-        print('ELF',len(left),len(right),left[b'.text'])
-        assert left==right
+
+
+if __name__ == "__main__":
+    with ZipFile('test.hap') as z:
+        assert b'ORI dlopen' in z.read('libs/arm64-v8a/libplayer.so')
+        assert b'/Recompile' in z.read('ets/modules.abc')
+        assert not any(n.endswith(('GameAssembly.dll','global-metadata.dat')) for n in z.namelist())
+        with z.open('libs/arm64-v8a/liboriarm.so') as lib,open('liboriarm.so','rb') as original:
+            left=sections(lib)
+            right=sections(original)
+            print('ELF',len(left),len(right),left[b'.text'])
+            assert left==right

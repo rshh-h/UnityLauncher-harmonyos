@@ -1,8 +1,13 @@
 #define LOAD_UNITY
 static unsigned graphics_presents, graphics_shaders;
 static unsigned long long guest_window;
+#ifdef ORI_UNITY
+#include "cpu.h"
+static int unity_callback(CPU *c, uint64_t target);
+#else
 static const unsigned long long probe_token = 0x7fba00000000ull;
 static unsigned native_probe(void);
+#endif
 #include "runtime.inc"
 
 const GModule gmod_unityplayer = {.name = "unused"};
@@ -26,17 +31,25 @@ const uint64_t gimage_base = 0x140000000ull, gimage_size = 0, gentry = 0;
 #include <unistd.h>
 
 #define LOG(...) fprintf(stderr, "ORI " __VA_ARGS__)
+#ifdef ORI_UNITY
+static _Noreturn void stop_trial(void) {
+    fflush(stderr);
+    _exit(70);
+}
+#else
 static jmp_buf stopped;
+static _Noreturn void stop_trial(void) { longjmp(stopped, 1); }
+#endif
 static const char *stage;
 static void stop_reason(const char *why) {
     LOG("stop stage=%s reason=%s\n", stage, why);
-    longjmp(stopped, 1);
+    stop_trial();
 }
 _Noreturn void boot_stop(unsigned code, const char *detail, uint64_t at, uint64_t extra) {
     LOG("halt stage=%s code=%u detail=%.100s at=%llx extra=%llx metadata=%u workers=%u runs=%u\n", stage, code,
         detail ? detail : "-", (unsigned long long)at, (unsigned long long)extra, metadata_views, worker_count,
         worker_runs);
-    longjmp(stopped, 1);
+    stop_trial();
 }
 
 static uint64_t now_ns(clockid_t source) {
@@ -159,11 +172,14 @@ static uint64_t invoke(const char *name, uint64_t a, uint64_t b, uint64_t d, uin
 }
 
 #define CALL(name, ...) invoke("il2cpp_" #name, __VA_ARGS__)
+#ifndef ORI_UNITY
 static unsigned callbacks;
 static unsigned native_probe(void) {
     ++callbacks;
     return (unsigned)getpid() + callbacks;
 }
+
+#endif
 
 static uint64_t method_for(uint64_t array, uint64_t n, const char *dll, const char *ns, const char *klass,
                            const char *name, int arity) {
@@ -197,7 +213,7 @@ static uint32_t managed_static(uint64_t method, void **args) {
     return rd32(data);
 }
 
-static int check_runtime(void) {
+static void attach_game(void) {
     stage = "attach";
     state.host =
         (Platform){now_ns(CLOCK_REALTIME) / 100 + 116444736000000000ull, host_ticks(), getpid(), getpid()};
@@ -214,6 +230,11 @@ static int check_runtime(void) {
             matched++;
     }
     LOG("exports with code=%zu\n", matched);
+}
+
+#ifndef ORI_UNITY
+static int check_runtime(void) {
+    attach_game();
     CALL(set_data_dir, G("C:\\Games\\oriwotw_Data\\il2cpp_data"), 0, 0, 0);
     const char *key = "UnityEngine.Time::get_frameCount()";
     uint64_t token = probe_token;
@@ -295,3 +316,4 @@ __attribute__((visibility("default"))) int ori_test(const char *dir) {
     map_game(dir);
     return check_runtime();
 }
+#endif

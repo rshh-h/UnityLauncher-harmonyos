@@ -1,0 +1,294 @@
+# 2026-12-25 · MOR-M2 · OpenHarmony 7.0.0.130 · ARM64 · Steam 5845748
+# com.yiyi.unitylauncher · debug 0.1.0 · Unity 2018.4.24f1 · 原生 1920 × 1080
+# 签名指纹 B04AB30D14583B6D67018E9DD0AA4B94446466B39E5E2592B8BF29D4E22B289D
+# 原包 SHA-256 7d52727e88df379cb5a4961937e46d7ac0a70f80483617d32b47c72ee81b5848
+# 游戏输入和引擎仅在本地校验。节选真实日志，省略绝对路径、重复注册、工作线程和寄存器列表。
+# ready-4.json
+{"archives":{"Game.apk":4106685697,"main.1.com.yiyi.unitylauncher.obb":4008710326,"patch.1.com.yiyi.unitylauncher.obb":3789462933},"unity":"2018.4.24f1"}
+
+# f9e7ccaf5b8ef85ae8a02dca63b1d8db70692d7dce4bce0be578936a363cab1b  attach4.hap
+Unity 2018.4.24f1, child 6251
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=2190 imports=204 relocations=700691
+ORI attached=1 relocations=700691
+ORI exports with code=210
+libunity base=0x5a50760000
+UnityMain started
+[fj 6260] up: UnityMain thread running
+ORI Unity -> il2cpp_add_internal_call #1 tid=6260 calls=2
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e78a78
+ORI stop stage=il2cpp_add_internal_call reason=binding capacity
+
+# 3318f8ab0fa8eaea9542102a8d8a7f123216732a55d59fe6d8e6c2108a5ea34d  attach5.hap
+Unity 2018.4.24f1, child 7298
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=2190 imports=204 relocations=700691
+ORI attached=1 relocations=700691
+ORI exports with code=210
+libunity base=0x5a50720000
+UnityMain started
+[fj 7307] up: UnityMain thread running
+ORI Unity -> il2cpp_add_internal_call #1 tid=7307 calls=2
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e38a78
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e38a78
+ORI Unity -> il2cpp_init #1 tid=7307 calls=11220
+ORI init returned=1 metadata=1 icalls=11213 unity_allocs=0
+ORI roundtrip begin assemblies=94 bindings=11213 alloc=0
+ORI found UnityEngine.CoreModule.dll Time.get_frameCount
+ORI halt stage=il2cpp_runtime_invoke code=3 detail=dispatch at=16226d7f0 extra=162095250 metadata=1 workers=1 runs=1
+
+# cd0d44cea9ed2a29d4066de945bc4c9512bc156cbccbfcb991dc59dcb97ff2be  full2.hap
+Unity 2018.4.24f1, child 8559
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=158504 imports=204 relocations=700691
+ORI attached=1 relocations=700691
+ORI exports with code=210
+libunity base=0x5a50720000
+UnityMain started
+[fj 8565] up: UnityMain thread running
+ORI Unity -> il2cpp_add_internal_call #1 tid=8565 calls=2
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e38a78
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e38a78
+ORI Unity -> il2cpp_init #1 tid=8565 calls=11220
+ORI init returned=1 metadata=1 icalls=11213 unity_allocs=0
+ORI roundtrip begin assemblies=94 bindings=11213 alloc=0
+ORI found UnityEngine.CoreModule.dll Time.get_frameCount
+E/CRASH(8565): signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 00000000000000c8
+E/CRASH(8565):     sp   0000005a506d0060  pc   0000005a50e38a80  pstate 0000000000001000
+
+# 7bd3808c8869c458863ff4b3865bd517bddd184d2383048e68c99b06d0e3f95b  full3.hap
+Unity 2018.4.24f1, child 17291
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=158504 imports=204 relocations=700691
+ORI attached=1 relocations=700691
+ORI exports with code=210
+libunity base=0x5a50720000
+UnityMain started
+[fj 17297] up: UnityMain thread running
+ORI Unity -> il2cpp_add_internal_call #1 tid=17297 calls=2
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e38a78
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e38e30
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e38e30
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e38a78
+ORI Unity -> il2cpp_init #1 tid=17297 calls=11220
+ORI init returned=1 metadata=1 icalls=11213 unity_allocs=0
+ORI roundtrip begin assemblies=94 bindings=11213 alloc=0
+ORI found UnityEngine.CoreModule.dll Application.get_platform
+ORI managed -> Unity UnityEngine.Application::get_platform fn=0x5a50e38e30 platform=11 diagnostic=1
+ORI Unity -> recompiled IL2CPP -> Unity -> boxed platform=11
+ORI found __mainWisp.dll FloatExtensions.sqr
+ORI roundtrip OK __mainWisp sqr(-3.5)=12.25
+[android-shim warn] egl_glue: eglCreateWindowSurface failed (0x3009), retrying without attributes
+E/CRASH(17297): signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0000000000001f01
+E/CRASH(17297):     sp   0000005a506d1240  pc   0000005a50d6f8d8  pstate 0000000000001000
+END 播放器在提交画面前结束
+
+# c504f088b3616a372d31f97c1a37aaa4138b94b16dad2c30a0b24f583e24196c  full4.hap
+Unity 2018.4.24f1, child 19036
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=158504 imports=204 relocations=700691
+ORI attached=1 relocations=700691
+ORI exports with code=210
+libunity base=0x5a50760000
+UnityMain started
+[fj 19044] up: UnityMain thread running
+ORI Unity -> il2cpp_add_internal_call #1 tid=19044 calls=2
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e78a78
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e78e30
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e78e30
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e78a78
+ORI Unity -> il2cpp_init #1 tid=19044 calls=11220
+ORI init returned=1 metadata=1 icalls=11213 unity_allocs=0
+ORI roundtrip begin assemblies=94 bindings=11213 alloc=0
+ORI found UnityEngine.CoreModule.dll Application.get_platform
+ORI managed -> Unity UnityEngine.Application::get_platform fn=0x5a50e78e30 platform=11 diagnostic=1
+ORI Unity -> recompiled IL2CPP -> Unity -> boxed platform=11
+ORI found __mainWisp.dll FloatExtensions.sqr
+ORI roundtrip OK __mainWisp sqr(-3.5)=12.25
+[android-shim warn] egl_glue: eglCreateWindowSurface failed (0x3009), retrying without attributes
+ORI glGetString(0x1f01) context=0 core=0x5a285a4908 egl=0x5a285a4908 result=0x1f01
+E/CRASH(19044): signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0000000000001f01
+E/CRASH(19044):     sp   0000005a50711240  pc   0000005a50daf8d8  pstate 0000000060001000
+END 播放器在提交画面前结束
+
+# f48448e067679aa4ff81b29e727d1a0885897e7b154185e0ab026206858bfa80  full5.hap
+Unity 2018.4.24f1, child 20210
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=158504 imports=204 relocations=700691
+ORI attached=1 relocations=700691
+ORI exports with code=210
+libunity base=0x5a50760000
+UnityMain started
+[fj 20219] up: UnityMain thread running
+ORI Unity -> il2cpp_add_internal_call #1 tid=20219 calls=2
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e78a78
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e78e30
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e78e30
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e78a78
+ORI Unity -> il2cpp_init #1 tid=20219 calls=11220
+ORI init returned=1 metadata=1 icalls=11213 unity_allocs=0
+ORI roundtrip begin assemblies=94 bindings=11213 alloc=0
+ORI found UnityEngine.CoreModule.dll Application.get_platform
+ORI managed -> Unity UnityEngine.Application::get_platform fn=0x5a50e78e30 platform=11 diagnostic=1
+ORI Unity -> recompiled IL2CPP -> Unity -> boxed platform=11
+ORI found __mainWisp.dll FloatExtensions.sqr
+ORI roundtrip OK __mainWisp sqr(-3.5)=12.25
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI glGetString(0x1f01) context=0x5a521bac90 core=0x5a285a4908 egl=0x5a285a4908 result=0x599fce4708
+ORI GPU Maleoon 935
+ORI glGetString(0x1f00) context=0x5a521bac90 core=0x5a285a4908 egl=0x5a285a4908 result=0x5a3d0ad0cc
+ORI GPU HUAWEI
+ORI glGetString(0x1f01) context=0x5a521bac90 core=0x5a285a4908 egl=0x5a285a4908 result=0x599fce4708
+ORI GPU Maleoon 935
+ORI glGetString(0x1f02) context=0x5a521bac90 core=0x5a285a4908 egl=0x5a285a4908 result=0x5a3dac5fb8
+ORI GPU OpenGL ES 3.2 B312.3008afb6b9013f6b4e7394cea41c12ee3082e3bd
+ORI Unity -> il2cpp_runtime_invoke #1 tid=20219 calls=19956
+ORI player runtime_invoke #1 method=InitializeSynchronizationContext
+ORI player runtime_invoke #2 method=RegisterUECatcher
+ORI player runtime_invoke #3 method=SetProjectFolder
+ORI player runtime_invoke #4 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #5 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #6 method=ExtractStackTrace
+E/Unity(20219): Desired shader compiler platform 9 is not available in shader blob
+ORI player runtime_invoke #7 method=ExtractStackTrace
+ORI player runtime_invoke #8 method=ExtractStackTrace
+ORI player runtime_invoke #9 method=ExtractStackTrace
+ORI player runtime_invoke #10 method=ExtractStackTrace
+ORI player runtime_invoke #11 method=ExtractStackTrace
+ORI player runtime_invoke #12 method=ExtractStackTrace
+ORI player runtime_invoke #13 method=ExtractStackTrace
+ORI player runtime_invoke #14 method=ExtractStackTrace
+ORI player runtime_invoke #15 method=ExtractStackTrace
+ORI player runtime_invoke #16 method=ExtractStackTrace
+ORI player runtime_invoke #17 method=ExtractStackTrace
+ORI player runtime_invoke #18 method=ExtractStackTrace
+ORI player runtime_invoke #19 method=ExtractStackTrace
+ORI player runtime_invoke #20 method=ExtractStackTrace
+ORI player runtime_invoke #21 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #22 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #23 method=GetDefaultExecutionOrderFor
+ORI Unity -> il2cpp_runtime_object_init_exception #1 tid=20219 calls=2019834
+ORI unsupported icall UnityEngine.ScriptableObject::CreateScriptableObject
+ORI stop stage=il2cpp_runtime_object_init_exception reason=icall signature
+
+# 8e94013e5ffc0adac1afac7b8bda33ae969053fe429aa67beeb7773afe016ef2  full6.hap
+Unity 2018.4.24f1, child 30363
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=158504 imports=204 relocations=700691
+ORI attached=1 relocations=700691
+ORI exports with code=210
+libunity base=0x5a50760000
+UnityMain started
+[fj 30369] up: UnityMain thread running
+ORI Unity -> il2cpp_add_internal_call #1 tid=30369 calls=2
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e78a78
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e78e30
+ORI Unity registered UnityEngine.Application::get_platform fn=0x5a50e78e30
+ORI Unity registered UnityEngine.Time::get_frameCount fn=0x5a50e78a78
+ORI Unity -> il2cpp_init #1 tid=30369 calls=11220
+ORI init returned=1 metadata=1 icalls=11213 unity_allocs=0
+ORI roundtrip begin assemblies=94 bindings=11213 alloc=0
+ORI found UnityEngine.CoreModule.dll Application.get_platform
+ORI managed -> Unity UnityEngine.Application::get_platform fn=0x5a50e78e30 platform=11 diagnostic=1
+ORI Unity -> recompiled IL2CPP -> Unity -> boxed platform=11
+ORI found __mainWisp.dll FloatExtensions.sqr
+ORI roundtrip OK __mainWisp sqr(-3.5)=12.25
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI eglChooseConfig window RGBA8 alpha_attr=0
+ORI glGetString(0x1f01) context=0x5a521bced0 core=0x5a285a4908 egl=0x5a285a4908 result=0x599fce4708
+ORI GPU Maleoon 935
+ORI glGetString(0x1f00) context=0x5a521bced0 core=0x5a285a4908 egl=0x5a285a4908 result=0x5a3d0ad0cc
+ORI GPU HUAWEI
+ORI glGetString(0x1f01) context=0x5a521bced0 core=0x5a285a4908 egl=0x5a285a4908 result=0x599fce4708
+ORI GPU Maleoon 935
+ORI glGetString(0x1f02) context=0x5a521bced0 core=0x5a285a4908 egl=0x5a285a4908 result=0x5a3dac5fb8
+ORI GPU OpenGL ES 3.2 B312.3008afb6b9013f6b4e7394cea41c12ee3082e3bd
+ORI Unity -> il2cpp_runtime_invoke #1 tid=30369 calls=19956
+ORI player runtime_invoke #1 method=InitializeSynchronizationContext
+ORI player runtime_invoke #2 method=RegisterUECatcher
+ORI player runtime_invoke #3 method=SetProjectFolder
+ORI player runtime_invoke #4 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #5 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #6 method=ExtractStackTrace
+E/Unity(30369): Desired shader compiler platform 9 is not available in shader blob
+ORI player runtime_invoke #7 method=ExtractStackTrace
+ORI player runtime_invoke #8 method=ExtractStackTrace
+ORI player runtime_invoke #9 method=ExtractStackTrace
+ORI player runtime_invoke #10 method=ExtractStackTrace
+ORI player runtime_invoke #11 method=ExtractStackTrace
+ORI player runtime_invoke #12 method=ExtractStackTrace
+ORI player runtime_invoke #13 method=ExtractStackTrace
+ORI player runtime_invoke #14 method=ExtractStackTrace
+ORI player runtime_invoke #15 method=ExtractStackTrace
+ORI player runtime_invoke #16 method=ExtractStackTrace
+ORI player runtime_invoke #17 method=ExtractStackTrace
+ORI player runtime_invoke #18 method=ExtractStackTrace
+ORI player runtime_invoke #19 method=ExtractStackTrace
+ORI player runtime_invoke #20 method=ExtractStackTrace
+ORI player runtime_invoke #21 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #22 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #23 method=GetDefaultExecutionOrderFor
+ORI player runtime_invoke #4166 method=GetDefaultExecutionOrderFor
+ORI Unity -> il2cpp_runtime_object_init_exception #1 tid=30369 calls=2019834
+ORI player constructor #1 class=MoonRenderPipelineAsset
+ORI runtime -> Unity UnityEngine.ScriptableObject::CreateScriptableObject call=1
+ORI runtime <- Unity UnityEngine.ScriptableObject::CreateScriptableObject
+ORI player constructor #2 class=LayeredRenderSettings
+ORI runtime -> Unity UnityEngine.ScriptableObject::CreateScriptableObject call=2
+ORI runtime <- Unity UnityEngine.ScriptableObject::CreateScriptableObject
+ORI player constructor #3 class=LayerParams
+ORI player constructor #4 class=LayerParams
+ORI player constructor #5 class=LayerParams
+ORI player constructor #6 class=LayerParams
+ORI player constructor #7 class=LayerParams
+ORI player constructor #8 class=LayerParams
+ORI player constructor #9 class=List`1
+ORI player runtime_invoke #4167 method=UnityEngine.ISerializationCallbackReceiver.OnAfterDeserialize
+ORI player runtime_invoke #4168 method=RecreateDisplayList
+ORI player runtime_invoke #4169 method=Internal_ActiveSceneChanged
+ORI player runtime_invoke #4170 method=CallSetDefaultReflection
+ORI player runtime_invoke #4171 method=Internal_BuiltinRuntimeReflectionSystem_New
+ORI player runtime_invoke #4172 method=set_Internal_ScriptableRuntimeReflectionSystemSettings_system
+ORI player runtime_invoke #4173 method=RegisterPerCameraCallback
+ORI player runtime_invoke #4174 method=ExtractStackTrace
+ORI player runtime_invoke #4175 method=ExtractStackTrace
+# 进程 30363 的末段，省略绝对路径前缀
+E/Unity(30441): The file '…/Package/patch.1.com.yiyi.unitylauncher.obb/assets/bin/Data/sharedassets0.assets' is corrupted! Remove it and launch unity again!
+[Position out of bounds!]
+# 归档目录核对（起始字节及文件长度）
+Game.apk assets/bin/Data/level0 5165260 77820
+Game.apk assets/bin/Data/sharedassets0.assets 1944380372 1073240
+# scene-check 先比较共享资源，再比较 level0
+AnimationClip first id=30 read_num_array out of bounds
+AvatarMask first id=32 Negative length read from TypeTree
+objects=36 skipped_scripts=2 incompatible={"AnimationClip": 1, "AvatarMask": 3}
+packed_objects=36 changed_bytes_by_class={"Shader": 10}
+GameObject first id=15 Expected to read 75 bytes, but only read 67 bytes
+Camera first id=369 Expected to read 152 bytes, but only read 148 bytes
+MeshRenderer first id=370 Expected to read 172 bytes, but only read 128 bytes
+Animator first id=391 Expected to read 72 bytes, but only read 56 bytes
+SkinnedMeshRenderer first id=393 read_num_array out of bounds
+ParticleSystem first id=395 read_num out of bounds
+ParticleSystemRenderer first id=397 Expected to read 280 bytes, but only read 240 bytes
+objects=426 skipped_scripts=28 incompatible={"Animator": 1, "Camera": 1, "GameObject": 177, "MeshRenderer": 11, "ParticleSystem": 2, "ParticleSystemRenderer": 2, "SkinnedMeshRenderer": 1}
+packed_objects=426 changed_bytes_by_class={}
+
+# 原包复测
+JNI_OnLoad = 0x10006
+END 通过 · ARM64 播放器已加载 · 已注册 initJni 和 nativeRender
