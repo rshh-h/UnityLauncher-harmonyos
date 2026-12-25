@@ -1,7 +1,7 @@
 import { childProcessManager, common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import launcher from 'liblauncher.so';
-import { prepareEngine, prepareManaged, readPackage, stageAssets, stageDesktopData, verifySource } from './Library';
+import { prepareEngine, prepareManaged, preparePc, readPackage, stageAssets, stageDesktopData, verifySource } from './Library';
 import { conversionResult, launchesGame, matchesPackage, RuntimePlan } from './RuntimePlan';
 import { requestSteam } from './Steam';
 import { SteamConnection } from './SteamSession';
@@ -35,7 +35,11 @@ async function prepareLaunch(plan: RuntimePlan, context: common.UIAbilityContext
 }
 
 export function sessionResult(params: string): string {
-  const path = params.split('\n')[0] + '/game.log';
+  const parts = params.split('\n');
+  const path = parts[0] + '/game.log';
+  if (parts[5] === 'recompiled' && parts[1] === parts[0] + '/PC' && fs.accessSync(parts[1])) {
+    fs.rmdirSync(parts[1]);
+  }
   // A broken per-frame script can produce hundreds of MB. Inspect startup and
   // shutdown without materializing an entire session on the UI thread.
   const size = fs.statSync(path).size;
@@ -56,6 +60,13 @@ export function sessionResult(params: string): string {
 export async function runPlan(plan: RuntimePlan, context: common.UIAbilityContext,
   progress: (line: string) => void): Promise<RunResult> {
   const game = plan.game;
+  if (plan.executionMode === 'recompiled') {
+    const dir = await preparePc(context, plan, progress);
+    const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
+    fs.closeSync(log);
+    const session = [dir, dir + '/PC', game.unity, game.id, plan.assetLayout, plan.executionMode].join('\n');
+    return { message: '已准备重编译模块的输入文件', session };
+  }
   const launch = launchesGame(plan.executionMode);
   const mode = launch ? 'assets' : plan.executionMode;
   if (!mode) throw new Error('未选择运行方式。');

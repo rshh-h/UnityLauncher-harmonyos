@@ -1,5 +1,6 @@
 #include <native_window/external_window.h>
 #include "refresh.h"
+#include "pc_module.h"
 #include <qos/qos.h>
 #include <GLES3/gl3.h>
 #include <dlfcn.h>
@@ -180,6 +181,22 @@ static const so_shim user_window[] = {
 
 extern const so_shim plugstub_csteamworks[];
 
+// Resolve only a signed application library. No path from the selected game
+// is used for native code. Each session owns its module until the child exits.
+static const char *run_pc(const char *id, const char *root, OHNativeWindow *window, atomic_bool *close_request) {
+    if (strlen(id) != 64 || strspn(id, "0123456789abcdef") != 64) return "构建标识无效";
+    char name[96];
+    snprintf(name, sizeof name, "libpc_%s.so", id);
+    void *module = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+    if (!module) {
+        fprintf(stderr, "PC module: %s\n", dlerror());
+        return "无法加载匹配的 ARM64 模块，请检查安装包";
+    }
+    pc_start_fn start = (pc_start_fn)dlsym(module, "pc_start_v1");
+    if (!start) return "重编译模块缺少启动入口";
+    return start(root, window, close_request, pc_input_poll);
+}
+
 const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_request,
                      uint32_t steam_app, int steam_fd)
 {
@@ -194,12 +211,13 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *surface_h = strtok_r(NULL, "\n", &context);
     char *screen = strtok_r(NULL, "\n", &context);
     if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
-    if (!mode || (strcmp(mode, "native") && strcmp(mode, "offline") && strcmp(mode, "nativeSteam")))
+    int pc = mode && !strcmp(mode, "recompiled");
+    if (!mode || (!pc && strcmp(mode, "native") && strcmp(mode, "offline") && strcmp(mode, "nativeSteam")))
         return "原生启动模式无效";
     if ((!strcmp(mode, "nativeSteam")) != (steam_app != 0 && steam_fd >= 0))
         return "Steam 会话与启动模式不匹配";
     int loose = !strcmp(layout, "desktop");
-    if (!loose && strcmp(layout, "archives")) return "资源布局无效";
+    if (pc ? strcmp(layout, "pc") : (!loose && strcmp(layout, "archives"))) return "资源布局无效";
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
     char managed[PATH_MAX], lib[PATH_MAX], meta[128];
     snprintf(log, sizeof log, "%s/game.log", dir);
@@ -210,6 +228,21 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     close(fd);
     setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "Unity %s, child %d\n", version, getpid());
+    char *full = strtok_r(NULL, "\n", &context);
+    char *fit = strtok_r(NULL, "\n", &context);
+    char *modes = strtok_r(NULL, "\n", &context);
+    if (!screen || !full || !fit || !modes) return "缺少显示参数";
+    game_display.fit = atoi(fit);
+    // IPC can still report 0x0 until the launch geometry has been applied.
+    int width = atoi(surface_w), height = atoi(surface_h);
+    int err = OH_NativeWindow_NativeWindowHandleOpt(window, SET_BUFFER_GEOMETRY, width, height);
+    if (!err) err = OH_NativeWindow_NativeWindowSetScalingModeV2(window,
+        game_display.fit ? OH_SCALING_MODE_SCALE_FIT_V2 : OH_SCALING_MODE_SCALE_TO_WINDOW_V2);
+    if (err) {
+        fprintf(stderr, "OHNativeWindow setup rc=%d\n", err);
+        return "无法设置游戏窗口大小";
+    }
+    if (pc) return run_pc(bid, root, window, close_request);
     snprintf(apk, sizeof apk, "%s/Package/Game.apk", root);
     snprintf(pack, sizeof pack, "%s/Package", root);
     snprintf(managed, sizeof managed, "%s/Package/%sManaged", root, loose ? "Game_Data/" : "");
@@ -228,20 +261,6 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *end = strrchr(lib, '/');
     if (!end) return "未取得应用库绝对路径";
     *end = 0;
-    char *full = strtok_r(NULL, "\n", &context);
-    char *fit = strtok_r(NULL, "\n", &context);
-    char *modes = strtok_r(NULL, "\n", &context);
-    if (!screen || !full || !fit || !modes) return "缺少显示参数";
-    game_display.fit = atoi(fit);
-    // IPC can still report 0x0 until the launch geometry has been applied.
-    int width = atoi(surface_w), height = atoi(surface_h);
-    int err = OH_NativeWindow_NativeWindowHandleOpt(window, SET_BUFFER_GEOMETRY, width, height);
-    if (!err) err = OH_NativeWindow_NativeWindowSetScalingModeV2(window,
-        game_display.fit ? OH_SCALING_MODE_SCALE_FIT_V2 : OH_SCALING_MODE_SCALE_TO_WINDOW_V2);
-    if (err) {
-        fprintf(stderr, "OHNativeWindow setup rc=%d\n", err);
-        return "无法设置游戏窗口大小";
-    }
     game_window = window;
     struct client_rect client;
     if (!get_client_rect(window, &client) || client.right <= 0 || client.bottom <= 0)

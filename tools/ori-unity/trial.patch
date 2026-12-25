@@ -304,20 +304,12 @@
    if (game.backend === 'il2cpp') {
      // The signed player can initialize without loading any desktop code.
      // A working player alone cannot execute the game's native assembly.
-@@ -131,7 +137,7 @@
-   } else {
-     player = players.find((p: Player) => p.version === playerVersion(game));
-     missing = nativeRequirements(game, player, actions);
--    if (!missing.length && steamPlugins.present) {
-+    if (!missing.length && steamPlugins.present && game.backend === 'mono') {
-       actions.push('offline');
-       if (steamAppId(game, steamPlugins)) actions.push('nativeSteam');
-     }
-@@ -158,6 +164,7 @@
+@@ -158,7 +164,8 @@
      return '原生启动不可用 · ' + (plan.player && plan.game.backend === 'mono' ? 'Unity ' + plan.player.version + ' 缺少 ' : '') +
        plan.missingFeatures.join('、');
    }
 +  if (plan.game.backend === 'il2cpp') return 'IL2CPP 双向调用实验 · 独立缓存';
+   if (plan.assetLayout === 'pc') return 'IL2CPP 重编译实验 · ARM64 / Vulkan · 尚未验证可玩性';
    const layout = plan.assetLayout === 'pending' ? '启动时核对资源布局' :
      plan.assetLayout === 'desktop' ? '桌面资源目录' : '归档资源';
    const match = plan.player && plan.player.version !== plan.game.unity ?

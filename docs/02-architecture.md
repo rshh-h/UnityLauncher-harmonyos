@@ -46,6 +46,7 @@
 | 选择操作 | `detectSteamPlugins` 只读取 DLL 的名称和架构。`createRuntimePlan` 根据原生运行条件、插件识别结果和可用接口生成 `actions`。玩家明确指定 `executionMode` 后，启动器再次核对原件和操作资格 |
 | 原生运行 | Unity 2019.4、2021.3、2022.3 和 6000.0 正式版 Mono 按完整版本匹配 `players/<版本>`。分别检查引擎、核心模块、默认资源和 Unix 标准库。缺失项显示在游戏卡片上，仍保留具备条件的单项检查 |
 | 独立检查引擎 | Windows IL2CPP 游戏仅按完整版本匹配签名包里的 ARM64 `libunity.so`。匹配后可检查引擎链接和 JNI 注册，游戏自身的 `GameAssembly.dll` 仍需单独解决。跨补丁迁移仅适用于已验证的 Mono 版本组合 |
+| Windows IL2CPP 重编译实验 | 同版本播放器目录出现签名包内的 `pc-v1-<构建 ID>.json` 才提供入口。重查发行文件，按清单复制输入，在独立子进程加载安装包内的 `libpc_<构建 ID>.so` 并调用 `pc_start_v1`。不走 Mono、GLES 资源转换或 Steam 会话。模块必须自行校验原版输入和支持的版本。常规包没有这份清单，仍可单独检查引擎 |
 | 原生离线启动 | 仅对具备原生运行条件且带 CSteamworks.dll、steam_api.dll 或 steam_api64.dll 的发行版提供单独入口。该次子进程向游戏报告 Steam 不可用，游戏自行决定是否继续。普通启动不注册离线接口 |
 | 原生 + Steam 只读 | 仅开放给已验证的 Windows x64 Mono 构建。通过配套服务取得一次性真实 Steam 会话后开启原生游戏窗口。缺少授权、版本不符或超时均停在游戏库 |
 | 转换与复用 | `assetLayout` 决定归档（`archives → obb`）或桌面目录（`desktop → loose`）。旧记录缺少布局信息时先标为待核对。按源版本、目标播放器版本、脚本后端、架构和布局核对缓存清单，匹配后仍由 Rust 校验就绪记录、包大小和核心库 |

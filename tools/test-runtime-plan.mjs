@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   conversionParams, conversionResult, createRuntimePlan, describePlan, detectSteamPlugins, launchesGame,
-  matchesPackage, readPlayers, steamAppId
+  matchesPackage, pcInputs, pcManifest, readPlayers, steamAppId
 } from '../launcher/entry/src/main/ets/pages/RuntimePlan.ts';
 
 // The recorded reports predate hasAddressables. Supply the two observed directory layouts.
@@ -209,5 +209,38 @@ test('打包参数和缓存校验使用同一版本、布局和图形配置', ()
       { scripting: 'il2cpp' }, { streaming_assets: desktop ? undefined : { mode: 'loose' } }]) {
       assert.equal(matchesPackage(plan, { ...manifest, ...change }), false);
     }
+  }
+});
+
+test('按构建匹配签名重编译模块，切换游戏不会串用模块或启用 Steam', () => {
+  const pc = { ...a, id: '1'.repeat(64), backend: 'il2cpp', plugins: [{ file: 'steam_api64.dll', arch: 'x86_64' }] };
+  const other = { ...pc, id: '2'.repeat(64) };
+  const engine = { version: pc.unity, folder: 'players/' + pc.unity, files: [pcManifest(pc)], bcl: [] };
+  const both = [{ ...engine, files: [pcManifest(pc), pcManifest(other)] }];
+  for (const game of [pc, other, pc]) {
+    const session = createRuntimePlan(game, both, 'recompiled');
+    assert.equal(session.game.id, game.id);
+    assert.deepEqual(session.actions, ['recompiled']);
+    assert.equal(session.assetLayout, 'pc');
+    assert.equal(session.graphicsApi, 'Vulkan');
+    assert.ok(launchesGame(session.executionMode));
+    assert.throws(() => conversionParams(session, '/tmp', true), /PC/);
+  }
+  for (const game of [other, { ...pc, unity: '2019.4.40f1' }, { ...pc, backend: 'mono' }, { ...pc, id: '../h' }]) {
+    assert.throws(() => createRuntimePlan(game, [engine], 'recompiled'));
+  }
+  for (const mode of ['native', 'nativeSteam', 'offline', 'assets', 'mono', 'bridge']) {
+    assert.throws(() => createRuntimePlan(pc, [engine], mode));
+  }
+  assert.deepEqual(createRuntimePlan(pc, [{ ...engine, files: [...engine.files, 'libunity.so'] }]).actions,
+    ['player', 'recompiled']);
+});
+
+test('重编译清单只允许发行目录相对路径和唯一的缓存文件名', () => {
+  const file = { source: 'Data/Resources/unity default resources', name: 'unity-default.bin' };
+  assert.deepEqual(pcInputs(JSON.stringify([file])), [file]);
+  for (const files of [[], [file, file], ...['../file', '/file', 'C:/file', 'dir/../file', 'dir\\file', 'foo\nfoo']
+    .map(source => [{ ...file, source }]), [{ ...file, name: '../game.log' }]]) {
+    assert.throws(() => pcInputs(JSON.stringify(files)));
   }
 });

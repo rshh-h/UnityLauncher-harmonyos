@@ -3,7 +3,7 @@ import { taskpool } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import launcher from 'liblauncher.so';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { conversionParams, Game, matchesPackage, PackageInfo, Player, readPlayers, RuntimePlan } from './RuntimePlan';
+import { conversionParams, Game, matchesPackage, PackageInfo, pcInputs, pcManifest, Player, readPlayers, RuntimePlan } from './RuntimePlan';
 
 export interface Scan {
   games: Game[];
@@ -91,6 +91,33 @@ async function copyModule(context: common.UIAbilityContext, folder: string, dst:
   } finally {
     await fs.close(file);
   }
+}
+
+// Load the input list exclusively from the installed HAP. Only data is copied
+// from the selected game. The native module verifies each input before use.
+export async function preparePc(context: common.UIAbilityContext, plan: RuntimePlan,
+  progress: (line: string) => void): Promise<string> {
+  const game = plan.game;
+  const dir = context.cacheDir + '/' + game.id + '/Player';
+  const scratch = dir + '/PC';
+  if (await fs.access(scratch)) await fs.rmdir(scratch);
+  await fs.mkdir(scratch, true);
+  const manifest = pcManifest(game);
+  try {
+    await copyModule(context, plan.player!.folder, scratch, manifest);
+    const inputs = pcInputs(fs.readTextSync(scratch + '/' + manifest));
+    await fs.unlink(scratch + '/' + manifest);
+    let done = 0;
+    for (const file of inputs) {
+      if (done % 20 === 0) progress('正在准备重编译输入 · ' + done + '/' + inputs.length);
+      await fs.copyFile(game.dir + '/' + file.source, scratch + '/' + file.name);
+      done++;
+    }
+  } catch (error) {
+    await fs.rmdir(scratch);
+    throw error as Error;
+  }
+  return dir;
 }
 
 export async function prepareEngine(context: common.UIAbilityContext, plan: RuntimePlan): Promise<string> {

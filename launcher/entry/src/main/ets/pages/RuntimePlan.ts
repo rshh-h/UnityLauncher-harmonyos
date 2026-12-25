@@ -29,10 +29,36 @@ export interface Player {
   bcl: string[];
 }
 
-export type RuntimeAction = 'mono' | 'bridge' | 'player' | 'assets' | 'native' | 'offline' | 'nativeSteam';
+// A signed module is specific to the original PC inputs. The build ID already
+// includes the game assembly and metadata digests, version data and plugins.
+export interface PcInput {
+  source: string;
+  name: string;
+}
+
+export function pcManifest(game: Game): string {
+  return 'pc-v1-' + game.id + '.json';
+}
+
+export function pcInputs(text: string): PcInput[] {
+  const inputs = JSON.parse(text) as PcInput[];
+  if (!Array.isArray(inputs) || !inputs.length) throw new Error('重编译模块缺少输入清单。');
+  const names: string[] = [];
+  for (const file of inputs) {
+    const parts = file.source.split('/');
+    if (parts.some((s: string) => !s || s === '..' || s === '.' || /[\\:\x00-\x1f]/.test(s)) ||
+      !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(file.name) || names.includes(file.name)) {
+      throw new Error('重编译模块的输入路径无效。');
+    }
+    names.push(file.name);
+  }
+  return inputs;
+}
+
+export type RuntimeAction = 'recompiled' | 'mono' | 'bridge' | 'player' | 'assets' | 'native' | 'offline' | 'nativeSteam';
 
 export function launchesGame(mode?: RuntimeAction): boolean {
-  return mode === 'native' || mode === 'offline' || mode === 'nativeSteam';
+  return mode === 'recompiled' || mode === 'native' || mode === 'offline' || mode === 'nativeSteam';
 }
 
 // Scan facts are independent of the installed player and available launch actions.
@@ -65,8 +91,8 @@ export interface RuntimePlan {
   game: Game;
   steamPlugins: SteamPlugins;
   player?: Player;
-  assetLayout: 'archives' | 'desktop' | 'pending';
-  graphicsApi: 'GLES3';
+  assetLayout: 'pc' | 'archives' | 'desktop' | 'pending';
+  graphicsApi: 'GLES3' | 'Vulkan';
   missingFeatures: string[];
   actions: RuntimeAction[];
   executionMode?: RuntimeAction;
@@ -94,6 +120,10 @@ function nativeRequirements(game: Game, player: Player | undefined, actions: Run
     // The signed player can initialize without loading any desktop code.
     // A working player alone cannot execute the game's native assembly.
     if (player && player.files.includes('libunity.so')) actions.push('player');
+    if (player && player.files.includes(pcManifest(game))) {
+      actions.push('recompiled');
+      return [];
+    }
     return ['游戏逻辑已编译为 Windows ' + game.arch + ' 版 GameAssembly.dll，缺少鸿蒙 ARM64 可加载的 IL2CPP 游戏库'];
   }
   if (game.backend !== 'mono') return ['未识别的脚本后端'];
@@ -131,19 +161,21 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
   } else {
     player = players.find((p: Player) => p.version === playerVersion(game));
     missing = nativeRequirements(game, player, actions);
-    if (!missing.length && steamPlugins.present) {
+    if (!missing.length && game.backend === 'mono' && steamPlugins.present) {
       actions.push('offline');
       if (steamAppId(game, steamPlugins)) actions.push('nativeSteam');
     }
   }
+  const pc = actions.includes('recompiled');
   const plan: RuntimePlan = {
-    game, player, steamPlugins, actions, executionMode, missingFeatures: missing, graphicsApi: 'GLES3',
-    assetLayout: game.hasAddressables || game.hasAssetBundles ? 'desktop' :
+    game, player, steamPlugins, actions, executionMode, missingFeatures: missing, graphicsApi: pc ? 'Vulkan' : 'GLES3',
+    assetLayout: pc ? 'pc' : game.hasAddressables || game.hasAssetBundles ? 'desktop' :
       game.hasAddressables === false && game.hasAssetBundles === false ? 'archives' : 'pending'
   };
   if (executionMode && !actions.includes(executionMode)) {
     if (executionMode === 'nativeSteam' && !missing.length) throw new Error('当前发行版本未适配原生 Steam 只读会话。');
     if (executionMode === 'offline' && !missing.length) throw new Error('原生离线启动需要可用的播放器和 Steam 插件。');
+    if (pc) throw new Error('此构建只支持 IL2CPP 重编译实验。');
     throw new Error(describePlan(plan));
   }
   if ((launchesGame(executionMode) || executionMode === 'assets') &&
@@ -158,6 +190,7 @@ export function describePlan(plan: RuntimePlan): string {
     return '原生启动不可用 · ' + (plan.player && plan.game.backend === 'mono' ? 'Unity ' + plan.player.version + ' 缺少 ' : '') +
       plan.missingFeatures.join('、');
   }
+  if (plan.assetLayout === 'pc') return 'IL2CPP 重编译实验 · ARM64 / Vulkan · 尚未验证可玩性';
   const layout = plan.assetLayout === 'pending' ? '启动时核对资源布局' :
     plan.assetLayout === 'desktop' ? '桌面资源目录' : '归档资源';
   const match = plan.player && plan.player.version !== plan.game.unity ?
@@ -176,6 +209,7 @@ export interface PackageInfo {
 }
 
 function streamingMode(plan: RuntimePlan): string {
+  if (plan.assetLayout === 'pc') throw new Error('重编译模块直接读取 PC 资源。');
   if (plan.assetLayout === 'pending') throw new Error('未核对游戏资源布局，请重新扫描。');
   return plan.assetLayout === 'desktop' ? 'loose' : 'obb';
 }

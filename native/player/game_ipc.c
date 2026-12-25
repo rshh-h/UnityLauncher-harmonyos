@@ -13,6 +13,7 @@
 #include "performance.h"
 #include "refresh.h"
 #include "game_display.h"
+#include "pc_module.h"
 #include "unityplayer.h"
 
 static OHNativeWindow *surface;
@@ -34,7 +35,7 @@ struct event {
 };
 static struct event *first, *last;
 
-void game_input_poll(void)
+static void drain_input(pc_input_fn dispatch)
 {
     pthread_mutex_lock(&mutex);
     struct event *e = first;
@@ -43,21 +44,39 @@ void game_input_poll(void)
     while (e) {
         struct event *next = e->next;
         if (e->cmd == GAME_KEY) {
-            static int reported;
-            int ok = up_inject_key(2, UP_SOURCE_KEYBOARD, e->action, e->code, 0, e->x);
-            if (!reported++) fprintf(stderr, "Unity keyboard connected: %d\n", ok);
+            if (dispatch) {
+                dispatch(0, e->action, e->code, e->x, 0);
+            } else {
+                static int reported;
+                int ok = up_inject_key(2, UP_SOURCE_KEYBOARD, e->action, e->code, 0, e->x);
+                if (!reported++) fprintf(stderr, "Unity keyboard connected: %d\n", ok);
+            }
         } else {
             float x = e->x, y = e->y;
             static int dragging;
             int inside = map_pointer(e->view, atomic_load(&game_display.size), game_display.fit, &x, &y);
             if (e->action == 0) dragging = inside;
-            if ((e->action == 7 && inside) || dragging)
-                up_inject_mouse(3, e->action, e->code, x, y, 0, 0);
+            if ((e->action == 7 && inside) || dragging) {
+                if (dispatch) dispatch(1, e->action, e->code, (int)x, (int)y);
+                else up_inject_mouse(3, e->action, e->code, x, y, 0, 0);
+            }
             if (e->action == 1) dragging = 0;
         }
         free(e);
         e = next;
     }
+}
+
+void game_input_poll(void)
+{
+    drain_input(NULL);
+}
+
+void pc_input_poll(int width, int height, pc_input_fn dispatch)
+{
+    struct pixels size = {width, height};
+    atomic_store(&game_display.size, size);
+    drain_input(dispatch);
 }
 
 const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close, uint32_t app, int fd);

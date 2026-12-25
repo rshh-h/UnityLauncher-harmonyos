@@ -609,6 +609,12 @@ struct Index {
               .fontSize(13).fontColor('#A8BDD2')
             Text(describePlan(plan)).fontSize(14).fontColor('#A8BDD2').lineHeight(21)
             Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(8) } }) {
+              if (plan.actions.includes('recompiled')) {
+                Button('重编译启动实验')
+                  .enabled(!this.testing && !this.scanning)
+                  .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
+                  .onClick(() => this.testGame(plan.game, 'recompiled'))
+              }
               if (plan.actions.includes('native')) {
                 Button('原生启动')
                   .enabled(!this.testing && !this.scanning)
