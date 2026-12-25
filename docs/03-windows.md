@@ -457,6 +457,106 @@ B 在 22:59–23:08 从下载目录重新生成资源，转换 528 / 560 个着�
 
 若能取得合法的同版 ARM64 游戏逻辑库，需要继续验证系统接口、Unity 绑定和音频插件。若取得包含游戏方法体的 Mono 发行版，可以另行验证 2018.4 的脚本和资源转换。当前两种输入都未找到。
 
+## 开发机验证 奥日静态重编译
+
+2026-12-25。**现有 Steam 构建 5845748 可以作为静态重编译的输入。** 这一步在开发机上把 x64 指令翻译成 C，再用鸿蒙工具链编成 ARM64。目标是游玩时直接执行 ARM64 指令，仍要实现游戏依赖的 Windows 接口。本轮未启动游戏、切换 Steam 分支或安装测试包。后续[端侧实验](#真机验证-奥日端侧重编译)单独记录。
+
+### 发行文件和上游进度
+
+在 MOR-M2、OpenHarmony 7.0.0.130 上通过 HDC 只读核对。两个项目都能以当前默认版为输入。未核实 `patch2` 的脚本后端。
+
+| 实验 | 本机输入核对 | 作者报告的结果 |
+| --- | --- | --- |
+| [WotW-Recomp](https://github.com/MathiasKowoll/WotW-Recomp/tree/05e36baabc16c655be19999a7aee107527f1b9ab) | [构建脚本](https://github.com/MathiasKowoll/WotW-Recomp/blob/05e36baabc16c655be19999a7aee107527f1b9ab/scripts/build.sh)校验的 `UnityPlayer.dll` 和 `GameAssembly.dll` 两份 SHA-256 都一致。主程序和 13 个插件齐全，脚本只检查这些文件是否存在 | Apple Silicon 上把 Windows Unity、游戏逻辑和 Wwise 等一起重编译，序章和前几个区域可操作、有声。[开发记录](https://github.com/MathiasKowoll/WotW-Recomp/blob/05e36baabc16c655be19999a7aee107527f1b9ab/NOTES.md)还指出垃圾回收依赖线程上下文，缺少图形子系统时启动会中断 |
+| [ori-android-poco](https://github.com/relampin/ori-android-poco/tree/1465c08ba6cb7594507b2fb5a9ec6e71da1b84e2) | [主程序和两个 DLL](https://github.com/relampin/ori-android-poco/blob/1465c08ba6cb7594507b2fb5a9ec6e71da1b84e2/tools/build.py)、[元数据和 globalgamemanagers](https://github.com/relampin/ori-android-poco/blob/1465c08ba6cb7594507b2fb5a9ec6e71da1b84e2/tools/boot.py) 共 5 份 SHA-256 全部一致 | Poco X6 Pro 上用 ARM64 代码、Win64 兼容层和 D3D11 → Vulkan，场景 299 能移动和跳跃。关闭 Wwise，0.20.26 与 0.20.29 静止约 60 秒分别为 8.13 和 7.60 FPS，温度不同。不能据此预测鸿蒙性能 |
+
+两项都保留 Windows 版 Unity 与游戏逻辑的配对关系，都在开发机完成构建。它们能说明这份 PC 成品有可行的移植方向，仍未证明玩家只装一个鸿蒙启动器就能导入运行。
+
+### 鸿蒙编译和离线比对
+
+取 [Recomp-Framework 的 wotw-port 版本](https://github.com/MathiasKowoll/Recomp-Framework/tree/8b677007b1b1f351e726f93c30b4506c3eff7a66)，用 `tools/recomp64.py` 的 `--only` 参数选函数，依赖 Capstone 5.0.6、LIEF 0.16.6。DevEco Native SDK 26.0.0.105、Clang 15.0.4，目标 `aarch64-linux-ohos`，使用 `-O2 -fPIC`。开发机用 Unicorn 2.1.4 分别执行原始 x64 指令和编译所得 ELF 中的 ARM64 指令。临时副本、从游戏生成的 C 和二进制已清理。
+
+| 检查 | 结果 | 验证边界 |
+| --- | --- | --- |
+| 三个程序文件各选一个不调用其他函数的样本 | 按 Android 实验的[样本位置](https://github.com/relampin/ori-android-poco/blob/1465c08ba6cb7594507b2fb5a9ec6e71da1b84e2/tools/build.py)和[输入集合](https://github.com/relampin/ori-android-poco/blob/1465c08ba6cb7594507b2fb5a9ec6e71da1b84e2/tools/check.py)，各 100 组。两侧均正常返回，返回值、栈指针、栈和上下文取样一致，300/300 通过 | 仅链接所选函数，不依赖 Win32。工具识别的 331、60,964、158,504 个候选函数数目不代表已完成翻译 |
+| 现有 2018.4.24f1 ARM64 `libunity.so` 与 `GameAssembly.dll` | 在播放器 `.rodata` 中提取 194 个以零结尾的不同 `il2cpp_*` 名称。游戏库共导出 210 个该前缀的名称，覆盖 194/194，去重后对应 174 个地址 | 这是静态字符串匹配。未测实际查找顺序、参数布局或回调 |
+| 重编译这 174 个入口 | 生成 ARM64 可重定位目标文件。`llvm-nm -u` 仍列出 129 个未定义符号，其中 107 个指向本次未编译的函数，12 个是 Windows 导入，10 个来自运行时和标准库 | 这是所选入口的直接依赖。整个 `GameAssembly.dll` 从 8 个 DLL 静态导入 204 项，含线程、内存、动态加载。间接调用、异常和缺失函数处理仍需验证 |
+| 为 5 个单参数只读接口编写临时 ARM64 调用封装 | `il2cpp_array_length`、`il2cpp_class_get_flags`、`il2cpp_class_get_name`、`il2cpp_object_get_class`、`il2cpp_class_is_generic` 各测 100 组，500/500 返回值和栈恢复符合预期 | 仅链接这 5 个入口。输入为 4 KiB 全零、全 1 和 98 份伪随机数据，每个接口都用 Python 3.9 的 `Random(5845748)`。只比返回数值或指针值，未创建 Unity 对象 |
+
+### 两条路线
+
+1. **整套重编译。** 沿用上游实验的 Windows Unity 和游戏逻辑配对。要适配地址布局、操作系统接口、异常处理和图形。后续需核对 DXVK 所需特性、压缩纹理和角色蒙皮，再接[鸿蒙 Vulkan 窗口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/vulkan-guidelines/)。本轮没有走这条路线。
+2. **只重编译游戏逻辑。** 复用启动器的 ARM64 Unity，减少重新适配图形和窗口的工作。现有 [libil2cpp.so](../native/player/player.cmake) 负责对接 Mono，无法直接承载 Windows IL2CPP 程序。上游翻译函数接收模拟寄存器状态 `CPU *`，Unity 按 ARM64 函数签名传参，需要处理两个方向的调用和垃圾回收。
+
+## 真机验证 奥日端侧重编译
+
+**第二条路线已验证部分代码可以在鸿蒙 PC 上生成、加载和再次执行。整个 `GameAssembly.dll` 尚未编译完成，未进入游戏。** 2026-12-25，MOR-M2、OpenHarmony 7.0.0.130、ARM64、4 KiB 页。沿用上面的 5845748 和 2018.4.24f1 播放器。使用同签名 0.1.0 调试包的「加载播放器」子进程。未启动外部兼容环境或 Steam。详见[关键日志、签名与校验值](results/ori-arm64-20261225.txt)和[复测工具](../tools/il2cpp-probe/)。
+
+### 真机做了什么
+
+测试包仅加入翻译器和诊断程序。游戏输入是玩家现有的 `GameAssembly.dll`、`global-metadata.dat`，两者均在设备上复制到本应用私有目录并校验 SHA-256。游戏代码和预先生成的库都没有打包。设备用 [Capstone](https://github.com/capstone-engine/capstone/releases/tag/5.0.6) 读取 x64 指令，仅将可完整识别的单参数只读函数转换成 C，再用 [TinyCC](https://bellard.org/tcc/tcc-doc.html) 生成 ARM64 机器码。只处理这对样本，不承诺兼容其他版本。
+
+| 检查 | 实际观察 | 边界 |
+| --- | --- | --- |
+| 原生执行 | 两次 `JNI_OnLoad = 0x10006`。进程 48080 用自身进程号生成一段 C，调用自写的 ARM64 回调后返回预期的 48,122 | 只验证自写回调，未测真实 Unity 回调 |
+| 筛选 | 210 个 `il2cpp_*` 导出中 50 个符合条件。从元数据和方法指针表定位主程序集 `__mainWisp.dll` 的 8,973 个有索引、非静态、无显式参数的 `get_*` 方法，转换 2,505 个，原始入口去重后 535 个 | 支持读字段、取地址及简单位运算。未翻译调用其他函数、访问全局状态或写入对象的逻辑。方法数不能折算为游戏完成度 |
+| 首次编译 | 48080 在内存中编译并调用。再生成 394,067 字节的 ARM64 ELF 动态库，通过现有播放器的 `so_load`、`so_dlopen`、`so_dlsym` 逐一解析和执行 | 此时播放器和库位于同一进程，由诊断程序发起调用 |
+| 新进程重载 | 49087 重新读取 PC 文件并生成 C，核对源码和 ELF 摘要后直接复用同一份库，未再调用编译器。随后删除输入副本、生成库和校验记录，目录删除成功 | 只验证第二个进程重载，未测设备重启、升级或跨游戏切换。两次 115 / 112 ms 仅覆盖探针内部，不能推算完整游戏启动时间 |
+| 系统加载器 | 系统 `dlopen` 两次都没有返回句柄。此前同路径的 50 接口预检中，系统日志显示 `moduleNs_default`、`default`、`ndk` 均未通过命名空间可访问性检查 | 仅证实该调试包中启动器已有的 ELF 加载器可用。未验证发布包或其他系统版本 |
+
+每个方法使用 100 份 4 KiB 合成数据，包括全零、全 1 和 98 份固定种子的伪随机数据。按返回宽度取值，返回对象内地址的转换为相对偏移。开发机用 LIEF 和元数据重新定位原始入口，用 Unicorn 执行 x64 机器码。**每轮 255,500 个返回值按顺序计算的 SHA-256 在 x64、真机内存、真机动态库和新进程中全部相同。** 未使用真实场景对象，未验证游戏层面的调用约定或画面。
+
+### 为什么还不能进游戏
+
+真机检查生成库，找不到 `il2cpp_init`、`il2cpp_add_internal_call`、`il2cpp_resolve_icall`、`il2cpp_runtime_invoke` 四个入口。原 DLL 有这些导出，它们超出本次翻译器的能力。测试在进入 Unity 游戏主循环前结束，没有请求加载首场景。当前[正式的游戏启动流程](../native/player/game_host.c)还会初始化 Mono，不能用它代替 IL2CPP 初始化。
+
+开发机另做两次独立的 x64 入口测试。按 PE 首选地址映射原始文件，分别从 DLL 入口和 `il2cpp_init` 开始，在第一次读取 Windows 导入表时停下。前者读到 `GetSystemTimeAsFileTime`，后者读到 `EnterCriticalSection`。未提供 Windows 桩函数，两个入口也未串行初始化。这个结果用于定位依赖，不能视为真机启动时的实际调用顺序。
+
+下一步先验证一个完整的初始化过程。运行库应能正确初始化线程、锁、线程局部数据和元数据，`il2cpp_init` 返回有效的域，随后通过一次垃圾回收，再验证 Unity 注册的回调能从游戏侧调用并返回。通过这些检查才进入首帧、输入和存档测试。D08 仍待确认。
+
+### 恢复和复核
+
+真机已覆盖恢复实验前备份的签名包，复测「加载播放器」通过，实验目录已清除。实验前、恢复前和恢复后，8 项游戏库文件、上述两份原件的 SHA-256 都一致，7 个 User 目录的路径和 inode 清单一致。调试 shell 无权逐份读取存档内容。开发机已移除游戏临时副本和生成的 C，恢复常规构建。重建包的 1,308 个原生库及播放器资源条目大小和 CRC 与备份一致，ArkTS 字节码逐字节一致。启动器 29 项测试通过。
+
+## 真机验证 奥日上游重编译与运行时
+
+**原始 IL2CPP 运行时已经能在鸿蒙 PC 上初始化，并调用《奥日》的游戏方法。没有进入游戏。** 2026-12-25，MOR-M2、OpenHarmony 7.0.0.130、ARM64，使用 Steam 5845748 和启动器 0.1.0 的临时签名包。[复测工具](../tools/ori-reuse/) · [诊断记录、签名和文件摘要](results/ori-reuse-20261225.txt)
+
+### 本轮复用了什么
+
+| 来源 | 实际用途 |
+| --- | --- |
+| [ori-android-poco](https://github.com/relampin/ori-android-poco/tree/1465c08ba6cb7594507b2fb5a9ec6e71da1b84e2) | 直接运行 `tools/assembly.py`、`assembly_objects.py` 和 `bulk_assembly.py`，复用 `android/boot.c`、`workers.h`、`files.h` 等的 DLL 装载、导入分派、临界区、协作线程、TLS 和元数据访问 |
+| [WotW-Recomp](https://github.com/MathiasKowoll/WotW-Recomp/tree/05e36baabc16c655be19999a7aee107527f1b9ab) | 核对 `Makefile` 中 GameAssembly 的重定位基址 0x162000000 和构建脚本中的文件摘要。没有编译其 macOS 应用、Windows Unity 或 DXVK |
+| 两者共用的 [Recomp-Framework](https://github.com/MathiasKowoll/Recomp-Framework/tree/8b677007b1b1f351e726f93c30b4506c3eff7a66) | 由 Poco 调用 `recomp64.py` 和 `pe.py`，复用 Win64 寄存器状态与函数表。开发机使用鸿蒙 Clang 交叉编译 |
+| 本项目 | 把游戏逻辑从 Windows Unity 启动流程中拆出，接入鸿蒙时钟、内存、随机数和本地文件校验。独立测试入口按 Win64 调用约定传参，系统 `dlopen` 加载调试包内的 ARM64 动态库。2018.4.24f1 的 Android `libunity.so` 在同一子进程完成 JNI 注册，测试调用由诊断代码发起 |
+
+### 从第一次中断到两轮通过
+
+1. **初次测试。** 使用上游验证过的 2,190 个入口。原 DLL 的 700,691 处地址已重定位，`DllMain` 与 `il2cpp_init` 返回，读到 94 个程序集。GC 后能取回对象，接下来 `il2cpp_runtime_invoke` 在 0x16226d7f0 需要调用 0x162093440，首批表中缺少该目标。核对完整表确认该地址存在。
+2. **完整函数表。** 增加 156,314 个入口，合计 158,504 个。首批使用 `-O2`，追加部分用上游默认的 `-O0`，生成的库打包后为 1,659,097,816 字节。开发机检查过 21 个已分配且有文件内容的 ELF 节，打包前后地址、大小和摘要相同。完整表调试包仅含 2018.4 播放器和本地生成的测试库，未内置两份原始输入。
+3. **重复运行。** 进程 21735 和 27700 分别从设备上的两份 PC 原件复制并校验输入。每个进程均通过下面各项。两份日志的 `JNI_OnLoad`、`ORI` 和 `END` 行逐行相同。
+
+| 每个进程的验证项 | 结果 |
+| --- | --- |
+| 初始化 | 210 个 IL2CPP 导出都能在重编译表中定位。成功注册和找回一个测试回调，初始化后取得有效域和当前线程，映射一次元数据，枚举 94 个程序集 |
+| 垃圾回收及托管调用 | 对测试字符串持有 GC 句柄，调用 `il2cpp_gc_collect(2)` 后取回对象。通过 `il2cpp_runtime_invoke` 调用 `System.String.get_Length` 得到 9 |
+| 真实游戏主程序集 `__mainWisp.dll` | 通过原始元数据找到 `Swing.FloatExtensions.sqr`，输入 −3.5 得到 12.25。`Utility.Wrap` 在区间 [2, 9) 上以 −4 至 15 为输入，20/20 返回值正确 |
+| 托管代码回调 ARM64 | 通过 `UnityEngine.CoreModule.dll` 的 `Time.get_frameCount` 两次调用测试函数，分别返回进程号加 1 和加 2。只验证参数和返回值传递，没有取得真实渲染帧号 |
+| 总数 | 每轮调用 `il2cpp_runtime_invoke` 24 次，其中 21 次为游戏方法。两轮都正常返回，私有测试目录均已删除 |
+
+### 能否进入游戏
+
+**还不能。** 当前生成库只向鸿蒙公开诊断入口 `ori_test`，内部函数接收模拟寄存器状态。现有 ARM64 播放器需要能通过原生函数签名调用的 `il2cpp_*`，并把真实引擎回调注册回游戏。[运行条件](../launcher/entry/src/main/ets/pages/RuntimePlan.ts)只开放播放器检查，[游戏主流程](../native/player/game_host.c)还绑定 Mono。测试没有发起场景加载，没有帧率或可玩性结论。
+
+- 在两份二进制里按类名和方法名比对 `UnityEngine.*::` 字符串，忽略参数。游戏侧 2,476 项中有 2,251 项同名，另有 225 项待查，其中涉及动画、渲染和物体接口。字符串不能证明实际注册、调用签名或启动必需性。
+- 完整函数表仍含显式停止路径。两组源码中合计 377,600 个 `INT3` 停止点，另有 20 个函数含 1,042 处其他未支持指令，涉及向量运算等。两轮测试没有触发这些路径。没有验证跨线程回调、异常恢复或长时间垃圾回收。
+- **下一步**在独立的 IL2CPP 启动路径记录播放器实际查找的接口和注册的回调。先由播放器完成初始化，使用一次真实引擎回调验证双向调用，再接桌面资源和首帧。开发机预编译的实验包仍不满足 D02、D03 的完整产品验收。
+
+### 实验恢复
+
+已用原签名包覆盖恢复 8 套播放器，原版「加载播放器」复测通过。8 项游戏库的文件摘要及两份 PC 输入的 SHA-256 均未变，7 个存档目录的路径和 inode 清单相同。调试 shell 无权逐份读取存档。主工程重建后，1,308 个库和播放器资源条目的大小及 CRC 与备份一致，ArkTS 字节码逐字节一致。未运行 Steam、HMDeck 或 WineHua。两份上游检出保持原状，游戏副本和生成的二进制不入库。
+
 ## 真机验证 原生显示
 
 2026-12-25，MOR-M2，3120 × 2080。用相同签名覆盖安装，保留[只读实验入口](../native/steam/README.md)。未运行外部对照。两次覆盖后启动器仍有 8 项游戏，games.json 的 SHA-256 与安装前相同，7 个 User 目录的路径和 inode 均未变。应用私有目录不允许调试 shell 读取内部文件，未逐个核对存档。

@@ -1,0 +1,87 @@
+# 2026-12-25 · MOR-M2 · OpenHarmony 7.0.0.130 · aarch64 · 4096 B pages
+# com.yiyi.unitylauncher · debug 0.1.0 · Steam 5845748 · 2018.4.24f1
+# 签名指纹 B04AB30D14583B6D67018E9DD0AA4B94446466B39E5E2592B8BF29D4E22B289D
+# 仅保留诊断关键行。省略逐方法 GET 清单，缩短私有缓存路径。
+# 预检包 SHA-256 5a7b271d53685725113620028e9f376a51aff596e7493691bda0f3bd63ac4091
+# 两次正式实验包 SHA-256 8c25a2c4b63a6615db25b5c75c863240c18e6458cb62725918e6042b97e334ed
+# 恢复包 SHA-256 7d52727e88df379cb5a4961937e46d7ac0a70f80483617d32b47c72ee81b5848
+
+[run1]
+JNI_OnLoad = 0x10006
+CONTROL pid=43661 result=43703 expected=43703
+INPUT size=77572608 sha256=475827a37396bdfbc6678b8c430f02bcfb6fcae47162d570266911647a341a89
+GENERATE exports=210 getters=50 C-bytes=3730
+RESULT memory 5000 bf69cf0befe31ab7dd5f024bce86d8dd98cc49b44a26501b6548f51165525a40
+ELF arm64 bytes=10403 sha256=3c83e469cf63d8050818b03bd686598d5178d4d7ecc0e546f82e1d2e8f2a76a0
+SYSTEM dlopen: Error loading shared library <cache>/Player/Recompile/libil2cpp.so: No such file or directory
+RESULT player 5000 bf69cf0befe31ab7dd5f024bce86d8dd98cc49b44a26501b6548f51165525a40
+BIND il2cpp_init=absent
+BIND il2cpp_add_internal_call=absent
+BIND il2cpp_resolve_icall=absent
+BIND il2cpp_runtime_invoke=absent
+CLEAN rmdir=0
+END 只读查询接口已执行，缺少 IL2CPP 初始化入口
+# GET 清单 SHA-256 d548bad05ed4686933a8d19fabeb709399782617c5a4093f74958d0035c0a9c4
+12-25 16:13:05.570 43661 43661 W C03F07/MUSL-LDSO: load absolute_path <cache>/Player/Recompile/libil2cpp.so: check ns accessible failed namespace=moduleNs_default.
+12-25 16:13:05.570 43661 43661 W C03F07/MUSL-LDSO: load absolute_path <cache>/Player/Recompile/libil2cpp.so: check ns accessible failed namespace=default.
+12-25 16:13:05.570 43661 43661 W C03F07/MUSL-LDSO: load absolute_path <cache>/Player/Recompile/libil2cpp.so: check ns accessible failed namespace=ndk.
+
+[compile]
+JNI_OnLoad = 0x10006
+MODE pid=48080 mode=compile
+CONTROL pid=48080 result=48122 expected=48122
+INPUT size=77572608 sha256=475827a37396bdfbc6678b8c430f02bcfb6fcae47162d570266911647a341a89
+METADATA bytes=20949544 sha256=c3704eeaab71f0199cfda92dd209799a168bf0f9229e8eb8becd0446d52b35be
+METHODS table=125878 candidates=8973 compiled=2505 distinct=535
+GENERATE exports=210 getters=50 C-bytes=127870
+RESULT memory 255500 cce9facc23cdf98d696149e1c7d1eed4d761cf39fcf3b2dda3d07e19a7798b81
+ELF arm64 bytes=394067 sha256=f8e3fa97b1ddd14c1282cb8e5893d230e559ff60df25c75a7d0a1b2769db00e4
+SYSTEM dlopen: Error loading shared library <cache>/Player/Recompile/libil2cpp.so: No such file or directory
+RESULT player 255500 cce9facc23cdf98d696149e1c7d1eed4d761cf39fcf3b2dda3d07e19a7798b81
+BIND il2cpp_init=absent
+BIND il2cpp_add_internal_call=absent
+BIND il2cpp_resolve_icall=absent
+BIND il2cpp_runtime_invoke=absent
+PROBE elapsed_ms=115
+END 只读查询接口已执行，缺少 IL2CPP 初始化入口
+# GET 清单 SHA-256 164d01c8e14dd6d6d53961fe26768716f5cf304eb8cf3f3d3167e556f95166d6
+
+[reload]
+JNI_OnLoad = 0x10006
+MODE pid=49087 mode=reload
+INPUT size=77572608 sha256=475827a37396bdfbc6678b8c430f02bcfb6fcae47162d570266911647a341a89
+METADATA bytes=20949544 sha256=c3704eeaab71f0199cfda92dd209799a168bf0f9229e8eb8becd0446d52b35be
+METHODS table=125878 candidates=8973 compiled=2505 distinct=535
+GENERATE exports=210 getters=50 C-bytes=127870
+ELF arm64 bytes=394067 sha256=f8e3fa97b1ddd14c1282cb8e5893d230e559ff60df25c75a7d0a1b2769db00e4
+SYSTEM dlopen: Error loading shared library <cache>/Player/Recompile/libil2cpp.so: File exists
+RESULT player 255500 cce9facc23cdf98d696149e1c7d1eed4d761cf39fcf3b2dda3d07e19a7798b81
+BIND il2cpp_init=absent
+BIND il2cpp_add_internal_call=absent
+BIND il2cpp_resolve_icall=absent
+BIND il2cpp_runtime_invoke=absent
+PROBE elapsed_ms=112
+CLEAN rmdir=0
+END 只读查询接口已执行，缺少 IL2CPP 初始化入口
+# GET 清单 SHA-256 164d01c8e14dd6d6d53961fe26768716f5cf304eb8cf3f3d3167e556f95166d6
+
+[restored]
+JNI_OnLoad = 0x10006
+END 通过 · ARM64 播放器已加载 · 已注册 initJni 和 nativeRender
+
+[host-verify]
+game getters 2505 distinct addresses 535
+2555 methods, 255500 results, sha256 cce9facc23cdf98d696149e1c7d1eed4d761cf39fcf3b2dda3d07e19a7798b81
+Verified ['memory', 'player']
+Verified ['player']
+
+[host-trace]
+PE entry read KERNEL32.dll!GetSystemTimeAsFileTime at RVA 0x2cd194
+il2cpp_init read KERNEL32.dll!EnterCriticalSection at RVA 0x2dc7ee
+
+[integrity]
+# 实验前、恢复前、恢复后相同。第二项为 7 个 User 目录的路径及 inode 清单。
+30769557a1b3212df57789431a080d672f13efef2ee72f2495f0f8b07b72ce89  games.json
+f8f7b12b88d2a9fcf85b973817ed1a9556d5f6bfd5ed9e59792ccab87596174f  -
+475827a37396bdfbc6678b8c430f02bcfb6fcae47162d570266911647a341a89  GameAssembly.dll
+c3704eeaab71f0199cfda92dd209799a168bf0f9229e8eb8becd0446d52b35be  oriwotw_Data/il2cpp_data/Metadata/global-metadata.dat

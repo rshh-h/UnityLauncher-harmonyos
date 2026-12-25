@@ -1,0 +1,36 @@
+--- a/launcher/entry/src/main/ets/pages/Library.ets
++++ b/launcher/entry/src/main/ets/pages/Library.ets
+@@ -99,5 +99,11 @@
+     await fs.mkdir(dir, true);
+   }
+   await copyModule(context, plan.player!.folder, dir, 'libunity.so');
++  if (plan.executionMode === 'player' && plan.game.backend === 'il2cpp' && plan.game.id === 'e0f49beaf426d30177737489c32555dfac2a75127067176390b2436113d2c6b9') {
++    const folder = dir + '/Recompile';
++    if (!(await fs.access(folder))) await fs.mkdir(folder);
++    await fs.copyFile(plan.game.data + '/il2cpp_data/Metadata/global-metadata.dat', folder + '/global-metadata.dat');
++    await fs.copyFile(plan.game.dir + '/GameAssembly.dll', folder + '/GameAssembly.dll');
++  }
+   return dir;
+ }
+--- a/native/player/player_session.c
++++ b/native/player/player_session.c
+@@ -126,6 +126,9 @@
+     setvbuf(stdout, NULL, _IONBF, 0);
+     fprintf(stderr, "正在检查播放器线程接口\n");
+     const char *result = load_player(args.entryParams);
++    extern const char *probe_queries(const char *dir);
++    const char *check = probe_queries(args.entryParams);
++    if (check) result = check;
+     OH_LOG_Print(LOG_APP, LOG_INFO, 0, "UnityPlayer", "%{public}s", result);
+     dprintf(fd, "END %s\n", result);
+     close(fd);
+--- a/native/player/player.cmake
++++ b/native/player/player.cmake
+@@ -59,6 +59,7 @@
+     ${H}/common/legacy_properties/runtime_cache.c ${H}/properties/hybris_properties.c
+     ${H}/common/dso_handle_counters.cpp)
+ target_compile_features(player PRIVATE cxx_std_17)
++target_sources(player PRIVATE "${ROOT}/tools/ori-reuse/player.c")
+ set_source_files_properties("${ROOT}/native/steam/client.cpp" PROPERTIES
+     INCLUDE_DIRECTORIES "${STEAM_HEADERS};${STEAM_HEADERS}/generated;${STEAM_HEADERS}/win-layout")
+ target_include_directories(player PRIVATE "${CMAKE_CURRENT_LIST_DIR}" ${R}/loader/hybris ${R}/media

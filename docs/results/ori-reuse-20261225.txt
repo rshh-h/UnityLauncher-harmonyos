@@ -1,0 +1,99 @@
+# 2026-12-25 · MOR-M2 · OpenHarmony 7.0.0.130 · aarch64 · Steam 5845748
+# com.yiyi.unitylauncher · debug 0.1.0 · 2018.4.24f1
+# 只保留关键诊断行，第二次完整表运行的 JNI_OnLoad、ORI、END 与第一次逐行相同。
+# 签名指纹 B04AB30D14583B6D67018E9DD0AA4B94446466B39E5E2592B8BF29D4E22B289D
+# 原包 SHA-256 7d52727e88df379cb5a4961937e46d7ac0a70f80483617d32b47c72ee81b5848
+# 初次测试包 SHA-256 0d6b08e9b52faa272c148c2e9a5bbf25e7ae8632a6fac15ec0882ebf76935767
+# 完整表测试包 SHA-256 97a51720434cc83b2f5f7ce0a55d00c4ea4250dafe9ca2d03ce2cf3bb95b6956
+# 完整表打包后 liboriarm.so 1659097816 B，.text SHA-256 d19888a54fbd1648248a09849998ef458449d143dfe8e921da6a684211d8ecd4
+
+[host]
+Compiled 2190 exports 210 pending 4
+Covered 158504 addresses. Explicit unsupported sites 377322
+boot/assembly functions 2190 stops 1320 int3 1231 ud2 0 hlt 0 other affected functions 4
+managed functions 156314 stops 377322 int3 376369 ud2 0 hlt 0 other affected functions 16
+GameAssembly 2476 Unity 6888 common 2251 unmatched 225
+Sample unmatched UnityEngine.AnimationCurve::CopyFrom, UnityEngine.AnimationCurve::Internal_Destroy, UnityEngine.Animations.AnimationVerletPlayable::AddChainInternal, UnityEngine.Animations.AnimationVerletPlayable::BeginGroupInternal, UnityEngine.Animations.AnimationVerletPlayable::CreateHandleInternal_Injected, UnityEngine.Animations.AnimationVerletPlayable::EndGroupInternal, UnityEngine.Animations.AnimationVerletPlayable::SetConfigurationInternal_Injected, UnityEngine.Animations.AnimationVerletPlayable::SetGroupWeightInternal
+Time.get_frameCount in both True
+
+[attach pid=19762]
+JNI_OnLoad = 0x10006
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=2190 imports=204 relocations=700691
+ORI enter DllMain
+ORI attached=1 relocations=700691
+ORI exports with code=210
+ORI calling il2cpp_set_data_dir
+ORI calling il2cpp_add_internal_call
+ORI calling il2cpp_resolve_icall
+ORI registered=1 resolved=1
+ORI calling il2cpp_init
+ORI calling il2cpp_domain_get
+ORI calling il2cpp_thread_current
+ORI calling il2cpp_domain_get_assemblies
+ORI init=1 domain=1 thread=1 assemblies=94 metadata=1 workers=1 runs=1
+ORI calling il2cpp_get_corlib
+ORI calling il2cpp_class_from_name
+ORI calling il2cpp_class_get_method_from_name
+ORI calling il2cpp_string_new
+ORI calling il2cpp_gchandle_new
+ORI calling il2cpp_gc_collect
+ORI calling il2cpp_gchandle_get_target
+ORI calling il2cpp_runtime_invoke
+ORI halt stage=il2cpp_runtime_invoke code=3 detail=dispatch at=16226d7f0 extra=162093440 metadata=1 workers=1 runs=1
+ORI cleanup=0
+END IL2CPP 独立调用中止
+
+[all1 pid=21735]
+JNI_OnLoad = 0x10006
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=158504 imports=204 relocations=700691
+ORI enter DllMain
+ORI attached=1 relocations=700691
+ORI exports with code=210
+ORI registered=1 resolved=1
+ORI init=1 domain=1 thread=1 assemblies=94 metadata=1 workers=1 runs=1
+ORI GC handle survived, System.String.get_Length=9
+ORI found __mainWisp.dll FloatExtensions.sqr
+ORI game square -3.50 -> 12.25
+ORI found __mainWisp.dll Utility.Wrap
+ORI game wrap 20/20
+ORI found UnityEngine.CoreModule.dll Time.get_frameCount
+ORI managed to ARM64 host callback returns=2 (test only)
+ORI cleanup=0
+END IL2CPP 独立调用通过，未运行游戏
+# il2cpp_runtime_invoke 24
+
+[all2 pid=27700]
+JNI_OnLoad = 0x10006
+ORI verified GameAssembly.dll 77572608
+ORI verified global-metadata.dat 20949544
+ORI table functions=158504 imports=204 relocations=700691
+ORI enter DllMain
+ORI attached=1 relocations=700691
+ORI exports with code=210
+ORI registered=1 resolved=1
+ORI init=1 domain=1 thread=1 assemblies=94 metadata=1 workers=1 runs=1
+ORI GC handle survived, System.String.get_Length=9
+ORI found __mainWisp.dll FloatExtensions.sqr
+ORI game square -3.50 -> 12.25
+ORI found __mainWisp.dll Utility.Wrap
+ORI game wrap 20/20
+ORI found UnityEngine.CoreModule.dll Time.get_frameCount
+ORI managed to ARM64 host callback returns=2 (test only)
+ORI cleanup=0
+END IL2CPP 独立调用通过，未运行游戏
+# il2cpp_runtime_invoke 24
+
+[restored pid=31508]
+JNI_OnLoad = 0x10006
+END 通过 · ARM64 播放器已加载 · 已注册 initJni 和 nativeRender
+
+[integrity]
+# 实验前、两次安装前、完整表运行后和恢复后均相同。第二项为 7 个存档目录的路径和 inode 清单。
+30769557a1b3212df57789431a080d672f13efef2ee72f2495f0f8b07b72ce89  games.json
+f8f7b12b88d2a9fcf85b973817ed1a9556d5f6bfd5ed9e59792ccab87596174f  -
+475827a37396bdfbc6678b8c430f02bcfb6fcae47162d570266911647a341a89  GameAssembly.dll
+c3704eeaab71f0199cfda92dd209799a168bf0f9229e8eb8becd0446d52b35be  oriwotw_Data/il2cpp_data/Metadata/global-metadata.dat

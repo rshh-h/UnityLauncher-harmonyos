@@ -1,0 +1,5 @@
+2e1856b18406d6a87750103dbed420e3004642ef0609ae5c387cbf4823c45d70  ../recomp-check/tools/pe.py
+ed8685ef742491e20355fcc8894491321ef1d7f1be6ddee12bb6c4f3238fece4  ../recomp-check/tools/recomp64.py
+f7638ee7b9d7fc27be1b4e349dbd40a36805795079db953fee40e343edb2a4f6  ../recomp-check/runtime/cpu.h
+849ca717e873147d0e505678ae93ae6fe5b76921f40688206d21b769543ce3d5  ../recomp-check/runtime/tables.h
+03bf098a048e9d9639fdbb72fb1170a60bf8c3f2beee1a125589a080612945ed  rt.h
