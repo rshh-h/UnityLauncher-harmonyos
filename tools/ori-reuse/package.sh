@@ -20,14 +20,16 @@ rsync -a --exclude=.hvigor --exclude=.idea --exclude=build --exclude=.cxx --excl
 rsync -a native/ "$build/native/"
 players=launcher/entry/src/main/resources/rawfile/players
 mkdir -p "$build/$players"
-rsync -a "$players/2018.4.24f1" "$build/$players/"
 lib="$build/launcher/entry/libs/arm64-v8a"
 if [ "$stage" = windows ]; then
+    # Keep the existing games usable when this signed experiment stays installed.
+    rsync -a "$players/" "$build/$players/"
     id=$(cat tools/ori-windows/id)
     cp "$work/inputs.json" "$build/$players/2018.4.24f1/pc-v1-$id.json"
     cp "$work/liboriarm.so" "$lib/libpc_$id.so"
     cp "$work/port/build/dx-android/libdxohos.so" "$lib/"
 else
+    rsync -a "$players/2018.4.24f1" "$build/$players/"
     git apply --directory=.local/ori/reuse/demo tools/ori-reuse/trial.patch
     cp "$work/liboriarm.so" "$lib/"
 fi

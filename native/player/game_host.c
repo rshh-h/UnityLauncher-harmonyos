@@ -242,7 +242,11 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
         fprintf(stderr, "OHNativeWindow setup rc=%d\n", err);
         return "无法设置游戏窗口大小";
     }
-    if (pc) return run_pc(bid, root, window, close_request);
+    if (pc) {
+        // The build's Player directory survives exit. Only Player/PC is scratch.
+        if (setenv("DXVK_STATE_CACHE_PATH", dir, 1)) return "无法设置图形缓存目录";
+        return run_pc(bid, root, window, close_request);
+    }
     snprintf(apk, sizeof apk, "%s/Package/Game.apk", root);
     snprintf(pack, sizeof pack, "%s/Package", root);
     snprintf(managed, sizeof managed, "%s/Package/%sManaged", root, loose ? "Game_Data/" : "");

@@ -167,7 +167,6 @@ void inspect_frame(unsigned frame) {
 __attribute__((visibility("default")))
 const char *pc_start_v1(const char *dir, OHNativeWindow *window, const atomic_bool *close_request, pc_poll_fn poll) {
     poll_input = poll;
-    setenv("DXVK_STATE_CACHE_PATH", dir, 1);
     surface = window;
     closing = close_request;
     allow_guest_dx = 1;
