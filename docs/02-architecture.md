@@ -118,7 +118,9 @@
 
 ## Steam 会话的边界
 
-普通原生运行不接入 Steam。离线模式只向当前子进程报告客户端不可用。只读模式由[启动器](../launcher/entry/src/main/ets/pages/Steam.ets)核对安装清单和五个关键文件，向配套 HMDeck 申请本次会话。HMDeck 负责登录与客户端授权，启动器不接收账号凭据，不运行 Windows 游戏。
+普通原生运行不接入 Steam。选择「原生离线启动」后，[游戏子进程](../native/player/game_host.c)注册[替代接口](../upstream/portmaster-unity/runtime/host/steamstub.c)。Steam 初始化返回失败，`SteamAPI_RestartAppIfNecessary` 也固定返回无需重启。游戏不会由该调用交回 Steam 启动。按 [Valve 的启动说明](https://partner.steamgames.com/doc/sdk/api?l=schinese#SteamAPI_RestartAppIfNecessary)，这会影响依赖该检查的游戏。仅凭检测到 Steam 插件，无法判断某个发行版是否允许独立离线运行。
+
+当前只读模式由[启动器发起](../launcher/entry/src/main/ets/pages/Runtime.ets)。先转换或复用私有资源包，再[核对安装清单和五个关键文件](../launcher/entry/src/main/ets/pages/Steam.ets)，向配套 HMDeck 申请本次会话。HMDeck 负责登录与客户端授权，启动器不接收账号凭据，不运行原版 Windows EXE。尚未验证从 Steam 游戏库点击「开始游戏」直接进入这条路径。
 
 [会话接收器](../launcher/entry/src/main/ets/pages/SteamSession.ts)检查系统调用方、一次性请求编号及 AppID。[窗口层](../launcher/entry/src/main/cpp/game_window.cpp)把连接描述符单独传给游戏子进程。显示参数和录制头只包含模式名，不携带连接信息。[原生客户端](../native/steam/client.cpp)核实 AppID、订阅与在线状态，拒绝云端写入和删除，游戏退出时释放会话。
 
@@ -165,6 +167,50 @@ Windows 成品中的两个文件都可能以 `.dll` 结尾，内容却完全不�
 | 资源缓存 | 转换工具 | 按游戏版本、目标引擎和转换参数隔离。失败时只丢弃未完成的本次输出 |
 | 存档与个人设置 | 各游戏 | 按游戏身份独立保存。更新运行环境不清存档，不自动跨版本迁移 |
 | 会话和性能证据 | 运行环境与采样工具 | 每次启动单独记录。默认保留在本机，导出前去掉账号和用户目录信息 |
+
+### Mono 副本与分发授权
+
+**法务风险判断（2026-12-26）。** 玩家有权运行某款游戏、玩家有权复制和修改其中的内容、启动器提供者有权适配和分发 Unity 组件，是三个独立问题。[四款游戏的真机记录](03-windows.md#真机验证-四个-unity-分支的原生离线启动)证明当次测试没有改写安装目录。原件保持不变、Steam 验证通过，都不足以证明后两项权利。
+
+#### Unity 对自用和分发的限制
+
+以下依据 2026-11-16 更新的 [Unity 编辑器软件条款第 2 节及文末定义](https://unity.com/legal/editor-terms-of-service/software)和[通用服务条款第 17.2、26 节](https://unity.com/legal/terms-of-service)。Unity 按完整平台判断支持范围。[Unity 6.0 的 Android 播放器要求](https://docs.unity3d.com/6000.0/Documentation/Manual/system-requirements.html)包括原生运行 Android 系统。仅凭同为 ARM64，无法认定在鸿蒙 PC 上使用该播放器属于官方支持范围。
+
+若目标平台不在支持范围内，第 2.1 节对自用和向他人分发作了区分。条款所称的用户修改（User Modifications）涵盖对编辑器或运行时的移植、封装、转换、插件及工具。是否改写引擎二进制并非唯一判断依据。
+
+| 主体和用途 | 许可边界与风险 |
+| --- | --- |
+| 游戏开发者为自己的项目内部适配 | 第 2.1 节允许为自有项目创建适配修改，限本人及授权用户使用，且本人和关联方均不得拥有或控制目标平台。授权用户包括个人订户本人、已获相应订阅的指定员工或承包人等。购买游戏的玩家不会因此成为开发者的授权用户。 |
+| 平台所有者、控制者及其关联方 | 即使仅供内部使用，也不能援引上述例外。关联关系包括直接或间接控制、被控制或共同受控。能否开展相关适配，取决于是否另获授权及授权范围。 |
+| 独立第三方向玩家分发通用启动器 | 为第三方游戏提供兼容能力，超出了自有项目内部使用的范围。若工具构成上述用户修改并使非支持平台可用或得到优化，分发需要 Unity 单独授权。免费、开源或不附带播放器都不会自动豁免。 |
+
+**播放器的拆分与分发另受限制。** [调试包准备脚本](../tools/stage-player.py)会打入 Android 版 `libunity.so`、托管模块和默认资源。Mono 开源许可不涵盖这些 Unity 组件。软件条款第 2.2 节允许在满足条件时将运行时嵌入自有项目分发，不能据此推定有权将它作为多款第三方游戏的通用播放器提供。通用服务条款第 17.2(h) 项还限制拆分组件后分别使用，适用条款、政策、文档或 Unity 书面许可明确允许的情形除外。第 17.2 节规定，违反该节限制将导致相关许可权利立即终止。
+
+**授权证据的限度。** [PortMaster 收录的《空洞骑士》](https://github.com/PortsMaster/PortMaster-New/pull/2880)及其[随包许可声明](https://github.com/PortsMaster/PortMaster-New/blob/e073927f6bd32a6eca7b555d47a47f496d4c7fbb/ports/hollowknight/hollowknight/licenses/LICENSE.unity-donor.txt)只能证明作者援引了 Unity Personal 和通用条款，无法证明 Unity 是否另行批准提取和跨平台复用。软件条款允许符合条件者沿用先前接受的条款，并要求保留证明。仅凭游戏的 Unity 版本号，无法确定本项目适用的协议。现有材料不足以确认各版本的历史条款、地区协议或专项授权。
+
+#### Steam 接入与技术保护措施
+
+[Steam 订户协议第 2.G、4 节](https://store.steampowered.com/subscriber_agreement/)限制未经许可干预运行流程，以及模拟或重定向特定网络功能的通信协议。即使玩家在 Steam 点击「开始游戏」并通过订阅验证，也无法据此推定 Valve 许可第三方改变启动流程，或原游戏的其他授权检查均已执行。
+
+[离线接口](../upstream/portmaster-unity/runtime/host/steamstub.c)固定返回无需通过 Steam 重启。[Valve 文档](https://partner.steamgames.com/doc/sdk/api?l=schinese#SteamAPI_RestartAppIfNecessary)指出该检查可选，[Steam DRM 包装器](https://partner.steamgames.com/doc/features/drm?l=schinese)也可独立验证游戏使用资格。是否存在故意规避有效技术措施的风险，取决于具体发行版采用了哪些保护、实际执行了哪些检查及有无许可或法定例外。仅有离线功能不足以认定规避。[《著作权法》第四十九、五十条](https://ipc.court.gov.cn/zh-cn/news/view-6244.html)规定了软件反向工程研究等例外，但禁止援引该例外向他人提供规避技术、装置或部件。
+
+#### Steam 游戏本地转换
+
+以下限于中国大陆玩家通过国际版 Steam 获得的 Windows Mono 游戏。即使每次运行均通过原游戏要求的授权检查，仍没有充分依据认定玩家可以长期保留整套转换结果。
+
+**实际发生的复制和修改。** 首次准备时，启动器[复制游戏数据目录](../launcher/entry/src/main/ets/pages/Library.ets)，转换器[生成可复用的数据包](../native/src/prepare.rs)，并按需要[更新资源索引中的长度和校验值](../native/src/catalog.rs)。[首次真机记录](03-windows.md#真机验证-windows-资源转换)中，《空洞骑士》和《潜水员戴夫》的包分别为 4,938 和 5,760 MiB，均含原游戏资源。后续版本支持散装目录，包大小会变化。保留副本用于日常运行，不能仅以防损坏备份解释。主程序集哈希相同也不能证明没有复制游戏内容。
+
+| 争点 | 能确认的边界 |
+| --- | --- |
+| Steam 订阅 | [订户协议第 1.B、2.A、2.F、2.G 节](https://store.steampowered.com/subscriber_agreement/)覆盖第三方游戏，授予个人非商业使用许可，保留副本所有权，并限制复制、修改等行为。协议另允或适用法律允许的情形除外。Steam 验证成功只能说明当前用户有相应的游戏使用资格。 |
+| 必要修改 | [《计算机软件保护条例》第二、八、十六条](https://ipc.court.gov.cn/zh-cn/news/view-6245.html)允许合法复制品所有人因运行环境或性能需要作必要修改。将桌面着色器转换为 GLES 有明确的适配目的，但 Steam 订户是否满足主体条件、是否需要整套复制并长期保存，仍须分别论证。 |
+| 判例范围 | [（2022）最高法知民终1460号](https://ipc.court.gov.cn/zh-cn/news/view-4328.html)涉及与专用芯片配套销售的软件。法院认定买方取得复制件所有权，依据交易和使用需要判断复制数量，并认可必要适配的原则。判决没有认定所有付费下载用户均取得复制件所有权。 |
+| 美术、音乐和视频 | [《著作权法》第三、十、二十四条](https://ipc.court.gov.cn/zh-cn/news/view-6244.html)分别保护符合条件的各类作品。原样打包仍涉及复制。个人欣赏有适用条件，不能据此推定整包复制或商业服务均获许可。单纯转换格式也不当然构成创作新作品的改编。 |
+| 工具与分发 | 单独提供通用工具和发送包含游戏内容的转换包是两种行为。前者需核查有无教唆、帮助他人实施侵权，见[《民法典》第一千一百六十九条](https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/bgt/art/2023/art_60fb3863b7364b759123a42d1df568ca.html)。若经营者自己超出许可范围商业使用软件，另见[最高法著作权民事纠纷司法解释第十九条](https://ipc.court.gov.cn/zh-cn/news/view-6242.html)。未经授权向公众提供游戏包还涉及复制和信息网络传播等权利。 |
+
+**两款游戏的证据缺口。** [Team Cherry 的 FAQ](https://www.teamcherry.com.au/faq)允许制作和传播游戏视频等原创媒体内容。[《潜水员戴夫》的官方公告](https://jp.nexon.com/news/136067?category=0&keyword=id)介绍了模组支持计划。两者均未明确授权本项目的跨平台转换。未取得这两款游戏购买或首次启动时用户实际接受的完整协议，不能据此判断厂商一律允许或禁止。国际版 Steam 协议第 10 节有法律选择条款，跨境合同与侵权的准据法还需分别核对[《涉外民事关系法律适用法》第四十二、四十八至五十条](https://www.hengqin.gov.cn/lab/flfg/fl/content/post_3509542.html)。
+
+**复制范围与必要性。** 处理发生在启动前还是运行中、文件是否命名为缓存，都不能单独决定是否合法。判断依据包括实际复制了哪些受保护内容、复制数量和保存期限是否为运行所必需、授权失效后副本能否独立使用，以及是否提供给第三方。减少复制量可能缩小涉及的作品范围，但不会扩大玩家的修改权限或启动器提供者的分发权限。
 
 ## 初期风险与参考依据
 
