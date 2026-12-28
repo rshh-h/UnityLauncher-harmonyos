@@ -4,6 +4,13 @@
 // The last two valid samples must agree. A missing reading interrupts the pair.
 struct refresh_filter { int previous, stable; };
 
+// A vote made during loading can go idle before the first VSync callback.
+// Keep the window's request pending until a successful swap can arm it.
+static inline int refresh_target_hz(int requested_hz, int submitted_frames)
+{
+    return submitted_frames ? requested_hz : 0;
+}
+
 static inline int refresh_observe(struct refresh_filter *filter, int hz)
 {
     if (hz > 0 && hz == filter->previous) filter->stable = hz;

@@ -83,6 +83,7 @@ static void change_request(struct request request)
 void refresh_poll(int64_t now_ms, int frames)
 {
     struct request request = atomic_load(&requested);
+    request.hz = refresh_target_hz(request.hz, frames);
     if (request.screen >= 0 && (request.screen != active.screen || request.hz != active.hz))
         change_request(request);
     if (vsync && last_frame != frames && !atomic_load(&pending)) {
