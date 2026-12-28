@@ -91,9 +91,19 @@ GC 和资源调用可能与画面提交并行，不能加到最慢帧里。具�
 
 1. 等工程同步完成。使用 `default` 产品和 `entry` 模块。若账号已有固定包名，先核对 [AppScope/app.json5](AppScope/app.json5)。
 2. 进入 **File → Project Structure → Project → Signing Configs**。选中 `default`，勾选 **Automatically generate signature**。若界面还显示 **Support HarmonyOS**，一并勾选。
-3. 按提示登录华为开发者账号，确认调试设备，点击 **OK** 保存。到这里可以先停下，后续构建才会使用新签名。详见[华为自动签名说明](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto)。
+3. 按提示登录华为开发者账号，确认调试设备。在受限权限提示里核对 `kernel.ALLOW_WRITABLE_CODE_MEMORY` 和 `FILE_ACCESS_PERSIST`，点击 **OK** 保存。详见[华为自动签名说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-signing-auto/)。
 
 本机已备好工程级 `build-profile.json5`，它可能包含签名信息，已加入忽略规则。仅在新检出且缺少此文件时，复制 [build-profile.json5.example](build-profile.json5.example) 为同名去掉 `.example` 的文件。不要覆盖已签名的本地配置，也不要上传证书和密钥。
+
+### 系统升级后检查 JIT 权限
+
+播放器在两个线程上执行适配代码，Mono 也要运行即时编译的游戏脚本。两者都需要能执行匿名内存中的代码。[应用清单](entry/src/main/module.json5)声明了华为为游戏脚本引擎提供的 [ALLOW_WRITABLE_CODE_MEMORY](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/restricted-permissions/)。坚盾守护模式仍会限制该能力。
+
+如果覆盖安装返回 `9568289` 且点名此权限，检查 **Signing Configs → Provisioning Profile** 中的 ACL。旧的调试 Profile 可能仍为空，重新构建 HAP 会继续沿用它。保留原签名材料，刷新该包名的调试 Profile，确认包含此权限再构建。用 `hdc install -r` 覆盖安装，避免卸载时清除私有存档。依次验证「检查 Mono」「加载播放器」和实际游戏启动。
+
+2026-12-28 在 MOR-M2、系统 `7.0.0.136(SP7C00E101R10P2)` 上复测。旧包在普通安全模式下把一个 4096 字节匿名页改为可执行时，`mprotect` 返回 `EINVAL`，游戏报「Android 线程隔离自检失败」。独立检查 Mono 在初始化类库时退出。补齐声明和调试授权后，签名包 `0.1.0`（SHA-256 `daee39ebcb26232d44f038db7353e43b6e961e9a7c980bbd5238e64f33d5e213`）覆盖安装成功。ARM64 JIT 算出 `Abs(-37) = 37`，Unity 桥返回 `Vector3.Dot = 32`，播放器通过双线程自检和 JNI 注册。
+
+同一启动器依次原生离线启动《空洞骑士》《堆叠大陆》《空洞骑士》，均在 1920 × 1080 进入中文菜单并正常退出。《空洞骑士》可用键盘打开存档页，显示 3 个已有存档。两轮从首次刷新日志到首次提交画面均约 32～34 秒，按约 2 秒一次的帧计数定位。覆盖安装前后和三次启动结束后，游戏库索引、7 份资源清单及《空洞骑士》15 份存档相关文件的 SHA-256 均一致。此次未进入关卡或写入新进度。
 
 ## 在鸿蒙 PC 准备游戏资源
 
