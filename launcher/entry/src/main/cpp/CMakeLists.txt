@@ -6,6 +6,10 @@ if(DEFINED PACKAGE_FIND_FILE)
 endif()
 
 get_filename_component(UNITY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
+# The loader resolves sibling libraries from the signed HAP. Do not embed
+# the developer's temporary build tree in RUNPATH, source names or debug info.
+set(CMAKE_SKIP_RPATH TRUE)
+add_compile_options("-ffile-prefix-map=${UNITY_ROOT}=." "-fdebug-compilation-dir=.")
 add_subdirectory("${UNITY_ROOT}/native/host" unity_runtime)
 
 # Standalone launcher's optional offline provider. Never linked into the SDK.

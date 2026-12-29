@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build an unsigned API 23 SDK set. The output is local, not redistributable by default."""
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -60,6 +61,22 @@ def build(base):
     return json.loads((sdk / 'default/openharmony/ets/oh-uni-package.json').read_text())['version']
 
 
+def normalize_har(raw):
+    # Hvigor timestamps both tar headers and gzip. Keep the packaged files
+    # byte-identical and use fixed metadata for the unsigned SDK archive.
+    out = io.BytesIO()
+    with tarfile.open(fileobj=io.BytesIO(raw)) as src, gzip.GzipFile(fileobj=out, mode='wb', mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode='w') as dest:
+            for item in sorted(src.getmembers(), key=lambda t: t.name):
+                if not (item.isfile() or item.isdir()):
+                    raise ValueError('Unexpected link in HAR')
+                item.mtime = item.uid = item.gid = 0
+                item.uname = item.gname = ''
+                item.pax_headers = {}
+                dest.addfile(item, src.extractfile(item) if item.isfile() else None)
+    return out.getvalue()
+
+
 def package(base, out, versions, toolchain, revision):
     records = {}
     def put(name, data, source):
@@ -75,7 +92,7 @@ def package(base, out, versions, toolchain, revision):
         meta = json.load(archive.extractfile('package/oh-package.json5'))
         if meta['compatibleSdkVersion'] != 23 or any(n.endswith('.so') for n in archive.getnames()):
             raise ValueError('Expected an API 23 HAR without bundled native libraries')
-    put('unity_runtime.har', har, 'unity_runtime')
+    put('unity_runtime.har', normalize_har(har), 'unity_runtime')
     put('include/unity_host_plugin.h', (ROOT / 'native/host/unity_host_plugin.h').read_bytes(), 'native/host')
     with ZipFile(base / 'launcher/entry/build/default/outputs/default/entry-default-unsigned.hap') as app:
         for lib in CORE:
