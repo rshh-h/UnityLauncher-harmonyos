@@ -9,10 +9,11 @@ build="$work/project"
 players=launcher/entry/src/main/resources/rawfile/players/2018.4.24f1
 if [ -e "$build" ]; then echo "Trial directory already exists: $build" >&2; exit 1; fi
 mkdir -p "$build/.local" "$build/launcher"
-for dep in .local/HLSLcc-3ea1fcd6bd0ac445bc078de0bf32f0950188577b .local/mono-build .local/steam upstream; do
+for dep in .local/HLSLcc-3ea1fcd6bd0ac445bc078de0bf32f0950188577b .local/mono-build upstream; do
     ln -s "$root/$dep" "$build/$dep"
 done
 rsync -a --exclude=.hvigor --exclude=.idea --exclude=build --exclude=.cxx --exclude='src/main/resources/rawfile/players' launcher/ "$build/launcher/"
+rsync -a --exclude=.hvigor --exclude=oh_modules --exclude=build unity_runtime/ "$build/unity_runtime/"
 rsync -a native/ "$build/native/"
 rsync -a .local/setup-rs/ "$build/.local/setup-rs/"
 mkdir -p "$build/$players"

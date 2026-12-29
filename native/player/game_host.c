@@ -19,8 +19,8 @@
 #include "unityplayer.h"
 #include "mono64.h"
 #include "framerate.h"
-#include "steamstub.h"
-#include "../steam/client.h"
+#include "session_ipc.h"
+#include "../host/unity_host_plugin.h"
 #include "guest_api.h"
 #include "game_display.h"
 #include "performance.h"
@@ -47,6 +47,7 @@ static int load(void *user, const char *name)
 }
 
 static atomic_int frames;
+int game_presented(void) { return atomic_load(&frames) > 0; }
 
 // A swap can block in the compositor. Count wall time and the submitting
 // thread's CPU clock separately. Neither measures GPU time or screen FPS.
@@ -179,7 +180,10 @@ static const so_shim user_window[] = {
     {NULL, NULL}
 };
 
-extern const so_shim plugstub_csteamworks[];
+static void bind_library(const char *name, const void *table)
+{
+    so_register_fake_lib(name, table);
+}
 
 // Resolve only a signed application library. No path from the selected game
 // is used for native code. Each session owns its module until the child exits.
@@ -198,7 +202,7 @@ static const char *run_pc(const char *id, const char *root, OHNativeWindow *wind
 }
 
 const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_request,
-                     uint32_t steam_app, int steam_fd)
+                     int plugin_channel)
 {
     char *context;
     char *dir = strtok_r(settings, "\n", &context);
@@ -207,15 +211,16 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     char *bid = strtok_r(NULL, "\n", &context);
     char *layout = strtok_r(NULL, "\n", &context);
     char *mode = strtok_r(NULL, "\n", &context);
+    char *bundle = strtok_r(NULL, "\n", &context);
+    char *save = strtok_r(NULL, "\n", &context);
+    if (!bundle || !save || *save != '/') return "宿主参数缺失";
     char *surface_w = strtok_r(NULL, "\n", &context);
     char *surface_h = strtok_r(NULL, "\n", &context);
     char *screen = strtok_r(NULL, "\n", &context);
     if (!dir || !root || !version || !bid || !layout || !surface_w || !surface_h) return "启动参数缺失";
     int pc = mode && !strcmp(mode, "recompiled");
-    if (!mode || (!pc && strcmp(mode, "native") && strcmp(mode, "offline") && strcmp(mode, "nativeSteam")))
+    if (!mode || (!pc && strcmp(mode, "native")))
         return "原生启动模式无效";
-    if ((!strcmp(mode, "nativeSteam")) != (steam_app != 0 && steam_fd >= 0))
-        return "Steam 会话与启动模式不匹配";
     int loose = !strcmp(layout, "desktop");
     if (pc ? strcmp(layout, "pc") : (!loose && strcmp(layout, "archives"))) return "资源布局无效";
     char log[PATH_MAX], apk[PATH_MAX], pack[PATH_MAX], data[PATH_MAX], files[PATH_MAX];
@@ -251,8 +256,8 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     snprintf(pack, sizeof pack, "%s/Package", root);
     snprintf(managed, sizeof managed, "%s/Package/%sManaged", root, loose ? "Game_Data/" : "");
     fprintf(stderr, "Asset layout: %s\n", layout);
-    snprintf(data, sizeof data, "%s/User", root);
-    snprintf(files, sizeof files, "%s/User/files", root);
+    if (snprintf(files, sizeof files, "%s/files", save) >= (int)sizeof files) return "存档路径过长";
+    snprintf(data, sizeof data, "%s", save);
     snprintf(meta, sizeof meta, "unity.build-id=%s", bid);
     const char *metadata[] = {meta, NULL};
     mkdir(data, 0700);
@@ -308,18 +313,15 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     android_window_set_native(window);
     android_window_set_size(width, height);
     so_register_fake_lib("user32.dll", user_window);
-    if (!strcmp(mode, "nativeSteam")) {
-        if (steam_native_connect(steam_app, steam_fd)) return "无法连接原生 Steam 只读服务";
-    } else if (!strcmp(mode, "offline")) {
-        // Explicit per-session choice. Init fails and client accessors return NULL.
-        so_register_fake_lib("CSteamworks", plugstub_csteamworks);
-        so_register_fake_lib("libCSteamworks.so", plugstub_csteamworks);
-        const so_shim *api = steamstub_table();
-        so_register_fake_lib("steam_api", api);
-        so_register_fake_lib("libsteam_api.so", api);
-        so_register_fake_lib("steam_api64", api);
-        so_register_fake_lib("libsteam_api64.so", api);
-        fprintf(stderr, "Steamworks: offline requested, no Steam session\n");
+    if (plugin_channel != NO_HOST_PLUGIN) {
+        // Resolve from the signed HAP beside this library, never from the game.
+        char plugin[PATH_MAX];
+        if (snprintf(plugin, sizeof plugin, "%s/libunity_host_plugin.so", lib) >= (int)sizeof plugin)
+            return "宿主插件路径过长";
+        void *module = dlopen(plugin, RTLD_NOW | RTLD_LOCAL);
+        if (!module) return "无法加载宿主插件";
+        UnityHostPluginV1 init = (UnityHostPluginV1)dlsym(module, "unity_host_plugin_v1");
+        if (!init || init(bind_library, plugin_channel)) return "宿主插件初始化失败";
     }
     so_add_shims(texture_shims);
     egl_glue_set_swap_hook(before_swap, NULL);
@@ -344,7 +346,7 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     if (error) return error;
     fprintf(stderr, "libunity base=%p\n", (void *)so_base(unity));
     const struct up_config cfg = {
-        .package_name = "com.yiyi.unitylauncher", .apk_path = apk, .native_lib_dir = lib,
+        .package_name = bundle, .apk_path = apk, .native_lib_dir = lib,
         .data_dir = data, .files_dir = files, .external_files_dir = files,
         .cache_dir = dir, .external_cache_dir = dir, .external_storage = data, .obb_dir = pack,
         .version_code = 1, .meta_data = metadata, .sdk_int = GUEST_API_LEVEL, .os_release = GUEST_RELEASE,

@@ -2,6 +2,6 @@
   "name": "entry",
   "version": "1.0.0",
   "dependencies": {
-    "liblauncher.so": "file:./src/main/cpp/types/liblauncher"
+    "unity_runtime": "file:../../unity_runtime"
   }
 }

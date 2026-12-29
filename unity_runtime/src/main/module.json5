@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "unity_runtime",
+    "type": "har",
+    "deviceTypes": ["2in1", "tablet"]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "unity_runtime",
+  "version": "0.1.0",
+  "description": "HarmonyOS ARM64 Unity runtime",
+  "main": "Index.ets",
+  "devDependencies": {
+    "liblauncher.so": "file:./src/main/cpp/types/liblauncher"
+  }
+}

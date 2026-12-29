@@ -5,21 +5,11 @@ if(DEFINED PACKAGE_FIND_FILE)
     include(${PACKAGE_FIND_FILE})
 endif()
 
-add_library(launcher SHARED napi_init.cpp)
-target_compile_features(launcher PRIVATE cxx_std_17)
-set(CORE "${CMAKE_CURRENT_LIST_DIR}/../../../../../.local/target/aarch64-unknown-linux-ohos/release/libunity_harmony.a")
-if(NOT EXISTS "${CORE}")
-    message(FATAL_ERROR "Run tools/build-core.sh --locked before building the HarmonyOS app")
-endif()
-target_link_libraries(launcher PRIVATE converter libace_napi.z.so z)
+get_filename_component(UNITY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
+add_subdirectory("${UNITY_ROOT}/native/host" unity_runtime)
 
-set(BRIDGE "${CMAKE_CURRENT_LIST_DIR}/../../../../../upstream/portmaster-unity/runtime/mono64")
-
-add_library(session SHARED mono_session.cpp unity_bridge.cpp)
-target_compile_features(session PRIVATE cxx_std_17)
-target_include_directories(session PRIVATE "${BRIDGE}")
-target_include_directories(session SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../../../../.local/mono-build")
-target_link_libraries(session PRIVATE libhilog_ndk.z.so)
-
-include("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/player/player.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/../../../../../native/converter/converter.cmake")
+# Standalone launcher's optional offline provider. Never linked into the SDK.
+set(UP "${UNITY_ROOT}/upstream/portmaster-unity/runtime")
+add_library(unity_host_plugin SHARED offline.c "${UP}/host/steamstub.c" "${UP}/host/plugstubs.c")
+target_include_directories(unity_host_plugin PRIVATE "${UP}/host" "${UP}/loader" "${UNITY_ROOT}/native/host")
+target_compile_options(unity_host_plugin PRIVATE -fvisibility=hidden)

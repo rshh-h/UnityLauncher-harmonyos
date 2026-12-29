@@ -13,10 +13,11 @@ if [ "$stage" = reuse ]; then build="$work/demo"; fi
 # This disposable copy contains the local signing configuration. Never publish it.
 umask 077
 mkdir -p "$build/.local" "$build/tools" "$build/launcher"
-for dep in .local/HLSLcc-3ea1fcd6bd0ac445bc078de0bf32f0950188577b .local/target .local/mono-build .local/steam upstream tools/ori-reuse; do
+for dep in .local/HLSLcc-3ea1fcd6bd0ac445bc078de0bf32f0950188577b .local/target .local/mono-build upstream tools/ori-reuse; do
     if [ ! -e "$build/$dep" ]; then ln -s "$project/$dep" "$build/$dep"; fi
 done
 rsync -a --exclude=.hvigor --exclude=.idea --exclude=build --exclude=.cxx --exclude='src/main/resources/rawfile/players' launcher/ "$build/launcher/"
+rsync -a --exclude=.hvigor --exclude=oh_modules --exclude=build unity_runtime/ "$build/unity_runtime/"
 rsync -a native/ "$build/native/"
 players=launcher/entry/src/main/resources/rawfile/players
 mkdir -p "$build/$players"

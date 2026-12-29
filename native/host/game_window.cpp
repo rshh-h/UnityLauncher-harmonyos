@@ -21,14 +21,12 @@ OHNativeWindow *window;
 std::string params;
 int error;
 bool pending;
-uint32_t steamApp;
-int steamFd = -1;
+int pluginChannel = NO_HOST_PLUGIN;
 
-void releaseSteam()
+void releaseChannel()
 {
-    if (steamFd >= 0) close(steamFd);
-    steamFd = -1;
-    steamApp = 0;
+    if (pluginChannel >= 0) close(pluginChannel);
+    pluginChannel = NO_HOST_PLUGIN;
 }
 
 void release()
@@ -41,7 +39,7 @@ void release()
     window = nullptr;
     child = nullptr;
     params.clear();
-    releaseSteam();
+    releaseChannel();
 }
 
 int send(uint32_t code, OHIPCParcel *parcel)
@@ -73,11 +71,11 @@ void connected(int rc, OHIPCRemoteProxy *proxy)
         auto data = OH_IPCParcel_Create();
         rc = OH_IPCParcel_WriteString(data, params.c_str());
         if (!rc) rc = OH_NativeWindow_WriteToParcel(window, data);
-        if (!rc) rc = OH_IPCParcel_WriteUint32(data, steamApp);
-        if (!rc && steamApp) rc = OH_IPCParcel_WriteFileDescriptor(data, steamFd);
+        if (!rc) rc = OH_IPCParcel_WriteInt32(data, pluginChannel >= 0 ? 1 : pluginChannel);
+        if (!rc && pluginChannel >= 0) rc = OH_IPCParcel_WriteFileDescriptor(data, pluginChannel);
         if (!rc) rc = send(GAME_START, data);
         else OH_IPCParcel_Destroy(data);
-        releaseSteam();
+        releaseChannel();
     }
     if (rc) {
         OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "UnityWindow", "IPC error %{public}d", rc);
@@ -105,22 +103,19 @@ napi_value number(napi_env env, int i)
 
 napi_value OpenWindow(napi_env env, napi_callback_info info)
 {
-    napi_value args[4];
-    size_t n = 4;
+    napi_value args[3];
+    size_t n = 3;
     napi_get_cb_info(env, info, &n, args, nullptr, nullptr);
-    uint32_t app = 0;
-    int32_t fd = -1;
-    if (n != 4 || napi_get_value_uint32(env, args[2], &app) != napi_ok ||
-        napi_get_value_int32(env, args[3], &fd) != napi_ok || (app != 0) != (fd >= 0))
+    int32_t channel = NO_HOST_PLUGIN;
+    if (n < 2 || (n == 3 && (napi_get_value_int32(env, args[2], &channel) != napi_ok || channel < -1)))
         return number(env, -1);
     std::lock_guard<std::mutex> scope(guard);
     if (pending || child) return number(env, -2);
-    // ArkTS closes its copy on return. Keep one until the asynchronous IPC handoff.
-    if (app) {
-        steamFd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
-        if (steamFd < 0) return number(env, -3);
-        steamApp = app;
+    if (channel >= 0) {
+        channel = fcntl(channel, F_DUPFD_CLOEXEC, 0);
+        if (channel < 0) return number(env, -3);
     }
+    pluginChannel = channel;
     error = 0;
     params = stringArg(env, args[1]);
     auto id = strtoull(stringArg(env, args[0]).c_str(), nullptr, 10);
@@ -143,7 +138,7 @@ napi_value WindowState(napi_env env, napi_callback_info info)
     if (n > 2) napi_get_value_int32(env, args[2], &target);
     std::lock_guard<std::mutex> scope(guard);
     if (child && (dead.load() || OH_IPCRemoteProxy_IsRemoteDead(child))) release();
-    int32_t width = 0, height = 0, mode = 0;
+    int32_t width = 0, height = 0, mode = 0, presented = 0;
     if (child) {
         OHIPCParcel *query = OH_IPCParcel_Create(), *reply = OH_IPCParcel_Create();
         OH_IPCParcel_WriteInt32(query, request);
@@ -153,6 +148,7 @@ napi_value WindowState(napi_env env, napi_callback_info info)
             OH_IPCParcel_ReadInt32(reply, &width);
             OH_IPCParcel_ReadInt32(reply, &height);
             OH_IPCParcel_ReadInt32(reply, &mode);
+            OH_IPCParcel_ReadInt32(reply, &presented);
             OH_IPCParcel_ReadInt32(reply, &displayHz);
             OH_IPCParcel_ReadInt32(reply, &rss);
             OH_IPCParcel_ReadInt32(reply, &dropped);
@@ -176,6 +172,7 @@ napi_value WindowState(napi_env env, napi_callback_info info)
     napi_value result;
     napi_create_object(env, &result);
     napi_set_named_property(env, result, "status", number(env, error ? -1 : (pending || child ? 1 : 0)));
+    napi_set_named_property(env, result, "presented", number(env, presented));
     napi_set_named_property(env, result, "width", number(env, width));
     napi_set_named_property(env, result, "height", number(env, height));
     napi_set_named_property(env, result, "mode", number(env, mode));

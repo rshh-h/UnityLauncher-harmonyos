@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   conversionParams, conversionResult, createRuntimePlan, describePlan, detectSteamPlugins, launchesGame,
-  matchesPackage, pcInputs, pcManifest, readPlayers, steamAppId
-} from '../launcher/entry/src/main/ets/pages/RuntimePlan.ts';
+  matchesPackage, pcInputs, pcManifest, readPlayers
+} from '../unity_runtime/src/main/ets/RuntimePlan.ts';
 
 // The recorded reports predate hasAddressables. Supply the two observed directory layouts.
 const reports = JSON.parse(readFileSync(new URL('../docs/windows-reports.json', import.meta.url)));
@@ -32,7 +32,7 @@ test('同包 A → B → A 按完整版本匹配，检测到 Steam 不阻断原�
     assert.equal(selected.executionMode, 'native');
     assert.deepEqual(selected.missingFeatures, []);
     assert.deepEqual(selected.actions.filter(launchesGame),
-      game === b ? ['native', 'offline', 'nativeSteam'] : ['native', 'offline']);
+      ['native', 'offline']);
     assert.match(describePlan(preview), /插件兼容性待验证/);
   }
 });
@@ -75,7 +75,7 @@ test('只为指定旧版本组合迁移桌面资源，复用时同时核对源�
   assert.equal(plan.assetLayout, 'desktop');
   assert.match(describePlan(plan), /2017\.4\.40f1/);
   assert.deepEqual(plan.actions, ['assets', 'player', 'native', 'offline']);
-  const params = JSON.parse(conversionParams(plan, '/example', false));
+  const params = JSON.parse(conversionParams(plan, '/example', false, 'test.app'));
   assert.equal(params.unityVersion, source.unity);
   assert.equal(params.playerVersion, target.version);
   const data = { build_id: 'example', unity_version: source.unity, player_version: target.version,
@@ -122,7 +122,7 @@ test('IL2CPP 只可独立检查同版本引擎，不能用播放器代替游戏�
   const plan = createRuntimePlan(game, [engine], 'player');
   assert.deepEqual(plan.actions, ['player']);
   assert.match(describePlan(plan), /GameAssembly\.dll/);
-  for (const action of ['native', 'offline', 'nativeSteam', 'assets', 'mono', 'bridge']) {
+  for (const action of ['native', 'offline', 'assets', 'mono', 'bridge']) {
     assert.throws(() => createRuntimePlan(game, [engine], action), /GameAssembly\.dll/);
   }
   assert.throws(() => createRuntimePlan(game, [{ ...engine, files: [] }], 'player'), /不可用/);
@@ -171,23 +171,16 @@ test('独立识别 Steam 插件，按完整文件名和架构判断，不依赖�
   }
 });
 
-test('原生 Steam 只读限定已验证的构建、插件和播放器，必须显式选择', () => {
-  const other = { ...b, title: '改名后的游戏' };
-  const preview = createRuntimePlan(other, players);
-  assert.equal(preview.executionMode, undefined);
-  assert.equal(steamAppId(other, preview.steamPlugins), '1868140');
-  const plan = createRuntimePlan(other, players, 'nativeSteam');
-  assert.equal(plan.executionMode, 'nativeSteam');
-  assert.equal(plan.assetLayout, 'desktop');
-  assert.equal(plan.player.version, b.unity);
-  assert.throws(() => createRuntimePlan(other, [], 'nativeSteam'), /播放器/);
-  assert.throws(() => createRuntimePlan({ ...b, hasAddressables: undefined }, players, 'nativeSteam'), /布局/);
-  for (const patch of [{ arch: 'x86' }, { build: a.build }, { backend: 'il2cpp' }, { unity: a.unity },
-    { plugins: [] }, { plugins: [{ file: 'steam_api64.dll', arch: 'x86' }] }]) {
-    assert.throws(() => createRuntimePlan({ ...b, ...patch }, players, 'nativeSteam'), /未适配|不可用/);
-  }
-  for (const removed of ['steam', 'wine']) {
-    assert.throws(() => createRuntimePlan(b, players, removed));
+test('相同插件不推断应用身份，识别与宿主服务无关', () => {
+  for (const game of [b, { ...b, title: '另一个游戏', build: a.build }]) {
+    const plan = createRuntimePlan(game, players);
+    assert.deepEqual(plan.actions.filter(launchesGame), ['native', 'offline']);
+    assert.equal(plan.steamPlugins.api64, true);
+    assert.equal(plan.executionMode, undefined);
+    assert.equal('steamAppId' in plan, false);
+    assert.throws(() => createRuntimePlan(game, players, 'nativeSteam'));
+    assert.throws(() => createRuntimePlan(game, players.filter(p => p.version === a.unity), 'native'), /播放器/);
+    assert.throws(() => createRuntimePlan({ ...game, managed: 0 }, players, 'native'), /缺少托管程序集/);
   }
 });
 
@@ -200,8 +193,8 @@ test('打包参数和缓存校验使用同一版本、布局和图形配置', ()
     const root = '/files/builds/' + game.id;
     assert.equal(matchesPackage(plan, manifest), true);
     for (const reuse of [true, false]) {
-      assert.deepEqual(JSON.parse(conversionParams(plan, root, reuse)), {
-        root, reuse, unityVersion: game.unity, playerVersion: game.unity, graphicsApi: 'GLES3',
+      assert.deepEqual(JSON.parse(conversionParams(plan, root, reuse, "test.host")), {
+        root, reuse, bundleName: 'test.host', unityVersion: game.unity, playerVersion: game.unity, graphicsApi: 'GLES3',
         streamingAssets: desktop ? 'loose' : 'obb'
       });
     }
@@ -229,7 +222,7 @@ test('按构建匹配签名重编译模块，切换游戏不会串用模块或�
   for (const game of [other, { ...pc, unity: '2019.4.40f1' }, { ...pc, backend: 'mono' }, { ...pc, id: '../h' }]) {
     assert.throws(() => createRuntimePlan(game, [engine], 'recompiled'));
   }
-  for (const mode of ['native', 'nativeSteam', 'offline', 'assets', 'mono', 'bridge']) {
+  for (const mode of ['native', 'offline', 'assets', 'mono', 'bridge']) {
     assert.throws(() => createRuntimePlan(pc, [engine], mode));
   }
   assert.deepEqual(createRuntimePlan(pc, [{ ...engine, files: [...engine.files, 'libunity.so'] }]).actions,

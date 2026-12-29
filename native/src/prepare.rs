@@ -61,6 +61,10 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
     // The launcher owns routing. The converter validates the requested format and files.
     let request: Value = serde_json::from_str(params)?;
     let root = Path::new(request["root"].as_str().ok_or("缺少转换目录")?);
+    let bundle = request["bundleName"].as_str().ok_or("缺少宿主包名")?;
+    if bundle.is_empty() || !bundle.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_') {
+        return Err("宿主包名无效".into());
+    }
     let reuse = request["reuse"].as_bool().ok_or("缺少资源复用标记")?;
     let streaming = match request["streamingAssets"].as_str() {
         Some(mode @ ("loose" | "obb")) => mode,
@@ -86,6 +90,7 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
         let record: Value = serde_json::from_slice(&fs::read(&ready)?)?;
         let sizes = record["archives"].as_object().ok_or("资源包记录不完整")?;
         if record["unity"] != version.to_string()
+            || record["bundleName"] != bundle
             || !sizes.contains_key("Game.apk")
             || sizes.iter().any(|(file, size)| {
                 fs::metadata(pack.join(file)).map(|m| m.len()).ok() != size.as_u64()
@@ -135,7 +140,7 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
         "--name",
         "Game",
         "--package",
-        "com.yiyi.unitylauncher",
+        bundle,
         "--mono64",
         "--streaming-assets",
         streaming,
@@ -209,7 +214,7 @@ fn prepare(params: &str) -> Result<String, Box<dyn std::error::Error>> {
     crate::catalog::finish(&pack)?;
     fs::write(
         pack.join("ready-4.json"),
-        json!({"unity":version.to_string(), "archives": sizes}).to_string(),
+        json!({"unity":version.to_string(), "archives": sizes, "bundleName": bundle}).to_string(),
     )?;
     if active.exists() {
         fs::rename(&active, &previous)?;

@@ -13,10 +13,9 @@ git submodule update --init upstream/portmaster-unity
 git -C upstream/portmaster-unity submodule update --init runtime/thirdparty/libhybris
 tools/build-core.sh --locked
 tools/build-mono.sh
-python3 native/steam/prepare.py "$HMDECK" "$PROTON" --clang /usr/bin/clang++
 ```
 
-`HMDECK` 和 `PROTON` 分别指向配套客户端与指定版本的 SDK 参考源码。构建前按[原生 Steam 依赖说明](../native/steam/README.md)生成接口头文件。运行普通原生或离线游戏时不需要安装客户端。
+独立启动器与 SDK 都可以单独构建。无需搭配另一个应用或生成 Steam 头文件。旧工程配置请按 [build-profile.json5.example](build-profile.json5.example) 补入 unity_runtime 模块，保留原有签名配置。
 
 首次检出时，若缺少工程级配置，按下文复制空签名模板。DevEco 同步并构建 entry。Rust 逻辑变化后先重建转换库。[转换库准备脚本](../tools/prepare-converter.py)需要 Python 3、curl、rsync 和 tar。脚本按上游指定版本下载并核验 Unity HLSLcc 和 UnityPy 资源结构数据库，保留它们的许可文件。只在 .local 内的副本中将外部命令改为库调用，使用鸿蒙 libc++。Cargo 的路径依赖指向生成的副本，首次构建请用上面的脚本。
 
@@ -79,11 +78,15 @@ python3 tools/check-performance.py perf.jsonl --render-log game.log
 
 GC 和资源调用可能与画面提交并行，不能加到最慢帧里。具体定义、限制与真机数据见[性能录制方案](../docs/06-performance-recording.md)。
 
-## 原生 + Steam 只读
+## 向宿主交付 SDK
 
-仅对已匹配播放器的《潜水员戴夫》Windows x64 Mono 指定构建开放。使用支持原生会话的配套 HMDeck，在 Steam 登录并安装相同版本。选择「原生 + Steam 只读」，首次在系统选择器确认「下载/com.hmdeck.app/SteamLinuxARM64/library/steamapps」。启动器仅读取该目录，核对游戏后申请本次会话。游戏使用本应用的 ARM64 播放器、显示设置、输入和性能工具。
+按上文准备好 Mono、转换库和所选的播放器后，在仓库根目录执行。脚本使用独立的无签名配置编译 API 23 的 HAR 和 ARM64 库。首次运行前需按上文准备 Rust 依赖，构建时使用锁定的本地依赖。
 
-**此模式只能读已有 Steam 存档，不能保存新进度。** 普通版 HMDeck 缺少会话服务。未取得授权时启动器会提示失败，不会改用其他启动方式。见[依赖与验证](../native/steam/README.md)。
+~~~sh
+python3 tools/build-runtime.py --player 6000.0.61f1 --player 2022.3.4f1
+~~~
+
+输出位于 `.local/sdk/<清单摘要>/`。开发中可加 `--development`，未提交的源码会标为 dirty。播放器、原生库和签名材料不进 Git。见 [SDK 接入约定](../unity_runtime/README.md)。旧版戴夫的跨应用实验只保留[历史记录](../native/steam/README.md)。
 
 ## 第一次调试签名
 

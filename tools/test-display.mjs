@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { displayChoices, dimensions, displayPlan, customSize, requestedHz } from '../launcher/entry/src/main/ets/pages/DisplayPlan.ts';
+import { displayChoices, dimensions, displayPlan, customSize, requestedHz } from '../unity_runtime/src/main/ets/DisplayPlan.ts';
 
 const screen = { width: 3120, height: 2080 };
 const surface = { width: 2090, height: 1210 };

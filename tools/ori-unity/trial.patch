@@ -113,7 +113,7 @@
 @@ -136,7 +142,9 @@
          "Game",
          "--package",
-         "com.yiyi.unitylauncher",
+         bundle,
 -        "--mono64",
 +        "--no-inline-textures",
 +        "--il2cpp",
@@ -173,13 +173,14 @@
 -    crate::catalog::finish(&pack)?;
      fs::write(
          pack.join("ready-4.json"),
-         json!({"unity":version.to_string(), "archives": sizes}).to_string(),
+         json!({"unity":version.to_string(), "archives": sizes, "bundleName": bundle}).to_string(),
 --- a/native/player/game_host.c
 +++ b/native/player/game_host.c
-@@ -46,6 +46,7 @@
+@@ -46,7 +46,8 @@
  }
 
  static atomic_int frames;
+ int game_presented(void) { return atomic_load(&frames) > 0; }
 +static void (*presented)(void);
 
  // A swap can block in the compositor. Count wall time and the submitting
@@ -242,8 +243,8 @@
 -set_target_properties(il2cpp PROPERTIES C_VISIBILITY_PRESET hidden)
 -target_link_libraries(il2cpp PRIVATE dl pthread libnative_display_manager.so)
 
- set(STEAM_HEADERS "${ROOT}/.local/steam")
- if(NOT EXISTS "${STEAM_HEADERS}/channel.h")
+ add_library(player SHARED
+     ${CMAKE_CURRENT_LIST_DIR}/game_ipc.c ${CMAKE_CURRENT_LIST_DIR}/game_host.c
 --- a/launcher/entry/src/main/ets/pages/Index.ets
 +++ b/launcher/entry/src/main/ets/pages/Index.ets
 @@ -641,7 +641,7 @@
@@ -255,18 +256,9 @@
                    .enabled(!this.testing && !this.scanning)
                    .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
                    .onClick(() => this.testGame(plan.game, 'player'))
---- a/launcher/entry/src/main/ets/pages/Runtime.ets
-+++ b/launcher/entry/src/main/ets/pages/Runtime.ets
-@@ -15,7 +15,7 @@
- async function prepareLaunch(plan: RuntimePlan, context: common.UIAbilityContext, message: string,
-   progress: (line: string) => void): Promise<RunResult> {
-   const game = plan.game;
--  const root = context.filesDir + '/builds/' + game.id;
-+  const root = context.cacheDir + '/' + game.id + '/OriUnityTrial';
-   const pack = readPackage(root);
-   // Conversion may take minutes. Do not mix newly changed source files with this plan.
-   const current = await verifySource(game);
-@@ -25,6 +25,10 @@
+--- a/unity_runtime/src/main/ets/Runtime.ets
++++ b/unity_runtime/src/main/ets/Runtime.ets
+@@ -22,6 +22,10 @@
    }
    if (plan.assetLayout === 'desktop') await stageDesktopData(root, game);
    const dir = await prepareEngine(context, plan);
@@ -276,21 +268,32 @@
 +  }
    const log = fs.openSync(dir + '/game.log', fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY);
    fs.closeSync(log);
-   const session = [dir, root, plan.player!.version, pack.build_id, plan.assetLayout, plan.executionMode].join('\n');
-@@ -59,6 +63,11 @@
+   const session = [dir, root, plan.player!.version, pack.build_id, plan.assetLayout, 'native',
+@@ -65,6 +69,10 @@
    const launch = launchesGame(plan.executionMode);
    const mode = launch ? 'assets' : plan.executionMode;
    if (!mode) throw new Error('未选择运行方式。');
 +  if (mode === 'player' && game.id === 'e0f49beaf426d30177737489c32555dfac2a75127067176390b2436113d2c6b9') {
-+    const testDir = context.cacheDir + '/' + game.id + '/OriUnityTrial';
-+    if (await fs.access(testDir)) await fs.rmdir(testDir);
++    if (await fs.access(root)) await fs.rmdir(root);
 +    return { message: '已清理独立实验目录' };
 +  }
-   const location = mode === 'assets' ? await stageAssets(context, plan) :
+   const location = mode === 'assets' ? await stageAssets(context, plan, root, task) :
      mode === 'player' ? await prepareEngine(context, plan) : await prepareManaged(context, plan);
-   const path = context.cacheDir + '/' + mode + '-' + game.id + '.log';
---- a/launcher/entry/src/main/ets/pages/RuntimePlan.ts
-+++ b/launcher/entry/src/main/ets/pages/RuntimePlan.ts
+   task.check();
+@@ -134,9 +142,9 @@
+     cacheRoot?: string, saveRoot?: string, events: (event: RuntimeProgress) => void = () => {}): Promise<RunResult> {
+     if (UnityRuntime.owner) throw new Error('请先结束当前 Unity 会话');
+     if (!/^[a-f0-9]{64}$/.test(plan.game.id)) throw new Error('构建标识无效');
+-    const root = cacheRoot ?? context.filesDir + '/builds/' + plan.game.id;
++    const root = context.cacheDir + '/' + plan.game.id + '/OriUnityTrial';
+     const save = saveRoot ?? root + '/User';
+-    if (!root.startsWith(context.filesDir + '/') || !save.startsWith(context.filesDir + '/') ||
++    if (!root.startsWith(context.cacheDir + '/') || !save.startsWith(context.cacheDir + '/') ||
+       [root, save].some((path: string) => path.split('/').includes('..') || /[\n\r\0]/.test(path))) {
+       throw new Error('需要应用私有目录');
+     }
+--- a/unity_runtime/src/main/ets/RuntimePlan.ts
++++ b/unity_runtime/src/main/ets/RuntimePlan.ts
 @@ -90,6 +90,12 @@
  }
 
@@ -313,14 +316,9 @@
    const layout = plan.assetLayout === 'pending' ? '启动时核对资源布局' :
      plan.assetLayout === 'desktop' ? '桌面资源目录' : '归档资源';
    const match = plan.player && plan.player.version !== plan.game.unity ?
---- a/launcher/entry/src/main/ets/pages/Library.ets
-+++ b/launcher/entry/src/main/ets/pages/Library.ets
-@@ -151,24 +151,11 @@
-
- export async function stageAssets(context: common.UIAbilityContext, plan: RuntimePlan): Promise<string> {
-   const game = plan.game;
--  const root = context.filesDir + '/builds/' + game.id;
-+  const root = context.cacheDir + '/' + game.id + '/OriUnityTrial';
+--- a/unity_runtime/src/main/ets/Resources.ets
++++ b/unity_runtime/src/main/ets/Resources.ets
+@@ -175,21 +175,7 @@
    const selected = plan.player!;
    const folder = selected.folder;
    const player = root + '/AndroidPlayer';
@@ -331,6 +329,7 @@
 -    await fs.mkdir(bcl, true);
 -    const profile = folder + '/Bcl';
 -    for (const name of selected.bcl) {
+-      task.check();
 -      if (name.endsWith('.dll') && name !== 'mscorlib.dll') {
 -        await copyModule(context, profile, bcl, name);
 -      }
@@ -342,35 +341,36 @@
    const active = root + '/Package';
    const previous = root + '/Package.previous';
    if (await fs.access(previous) && !(await fs.access(active))) {
-@@ -177,14 +164,12 @@
-   if (await fs.access(active + '/ready-4.json') && matchesPackage(plan, readPackage(root))) {
-     return conversionParams(plan, root, true);
+@@ -200,7 +186,7 @@
+     try {
+       const record = JSON.parse(fs.readTextSync(ready)) as ReadyRecord;
+       if (record.bundleName === bundleName && record.unity === selected.version &&
+-        record.archives['Game.apk'] && fs.accessSync(active + '/Managed/mscorlib.dll') &&
++        record.archives['Game.apk'] &&
+         Object.keys(record.archives).every((file: string) => fs.statSync(active + '/' + file).size === record.archives[file]) &&
+         matchesPackage(plan, readPackage(root))) {
+         return conversionParams(plan, root, true, bundleName);
+@@ -209,15 +195,11 @@
+       // Rebuild invalid metadata in the staging directory, preserving User/.
+     }
    }
 -  const managed = player + '/Variations/il2cpp/Managed';
 -  if (!(await fs.access(managed))) {
 -    await fs.mkdir(managed, true);
 -  }
 -  for (const name of selected.files) {
+-    task.check();
 -    if (name.endsWith('.dll')) {
 -      await copyModule(context, folder, managed, name);
 -    }
 +  if (await fs.access(root + '/Source/Compiled/il2cpp.json') && await fs.access(root + '/Output/Game')) {
-+    // A failure during packaging leaves the converted copy intact.
 +    for (const scratch of [root + '/Output', root + '/Package.next']) {
 +      if (await fs.access(scratch)) await fs.rmdir(scratch);
 +    }
-+    return conversionParams(plan, root, false);
++    return conversionParams(plan, root, false, bundleName);
    }
    const resources = player + '/Data/Resources';
    if (!(await fs.access(resources))) {
-@@ -207,6 +192,7 @@
-     if (await fs.access(scratch)) await fs.rmdir(scratch);
-   }
-   await fs.mkdir(source);
-+  console.info('ORI staging source');
-   await fs.copyDir(game.data, source);
-   if (name !== 'Game_Data') {
-     await fs.rename(source + '/' + name, source + '/Game_Data');
 --- a/.local/setup-rs/crates/androiddata/src/android_data.rs
 +++ b/.local/setup-rs/crates/androiddata/src/android_data.rs
 @@ -782,11 +782,11 @@

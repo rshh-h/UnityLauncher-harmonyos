@@ -92,14 +92,14 @@ const char *link_player(const char *dir, so_module **module, up_onload_fn *entry
     return NULL;
 }
 
-static const char *load_player(const char *dir)
+static const char *load_player(const char *dir, const char *bundle)
 {
     so_module *player;
     up_onload_fn onload;
     const char *error = link_player(dir, &player, &onload);
     if (error) return error;
     const struct up_config config = {
-        .package_name = "com.yiyi.unitylauncher",
+        .package_name = bundle,
         .files_dir = dir, .cache_dir = dir, .native_lib_dir = dir,
         .os_release = GUEST_RELEASE, .sdk_int = GUEST_API_LEVEL, .language = "zh", .country = "CN"
     };
@@ -125,8 +125,13 @@ __attribute__((visibility("default"))) void CheckPlayer(NativeChildProcess_Args 
     dup2(fd, STDOUT_FILENO);
     setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "正在检查播放器线程接口\n");
-    const char *result = load_player(args.entryParams);
+    char *dir = strdup(args.entryParams);
+    char *bundle = dir ? strchr(dir, '\n') : NULL;
+    if (!bundle) { free(dir); return; }
+    *bundle++ = 0;
+    const char *result = load_player(dir, bundle);
     OH_LOG_Print(LOG_APP, LOG_INFO, 0, "UnityPlayer", "%{public}s", result);
     dprintf(fd, "END %s\n", result);
+    free(dir);
     close(fd);
 }

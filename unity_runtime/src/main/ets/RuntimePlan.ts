@@ -55,10 +55,10 @@ export function pcInputs(text: string): PcInput[] {
   return inputs;
 }
 
-export type RuntimeAction = 'recompiled' | 'mono' | 'bridge' | 'player' | 'assets' | 'native' | 'offline' | 'nativeSteam';
+export type RuntimeAction = 'recompiled' | 'mono' | 'bridge' | 'player' | 'assets' | 'native' | 'offline';
 
 export function launchesGame(mode?: RuntimeAction): boolean {
-  return mode === 'recompiled' || mode === 'native' || mode === 'offline' || mode === 'nativeSteam';
+  return mode === 'recompiled' || mode === 'native' || mode === 'offline';
 }
 
 // Scan facts are independent of the installed player and available launch actions.
@@ -76,15 +76,6 @@ export function detectSteamPlugins(plugins: Plugin[]): SteamPlugins {
     if (name === 'steam_api64.dll' && plugin.arch === 'x86_64') api64 = true;
   }
   return { present, api64 };
-}
-
-// The read-only API and callback layout have only been validated for this build.
-export function steamAppId(game: Game, plugins: SteamPlugins): string | undefined {
-  if (game.build === 'e26e9ca110a74a58b056bb5e0441be91' && game.unity === '6000.0.83f1' &&
-    game.platform === 'Windows' && game.backend === 'mono' && game.arch === 'x86_64' && plugins.api64) {
-    return '1868140';
-  }
-  return undefined;
 }
 
 export interface RuntimePlan {
@@ -127,6 +118,7 @@ function nativeRequirements(game: Game, player: Player | undefined, actions: Run
     return ['游戏逻辑已编译为 Windows ' + game.arch + ' 版 GameAssembly.dll，缺少鸿蒙 ARM64 可加载的 IL2CPP 游戏库'];
   }
   if (game.backend !== 'mono') return ['未识别的脚本后端'];
+  if (game.managed === 0) return ['缺少托管程序集'];
   const target = playerVersion(game);
   const migrate = target !== game.unity;
   if (!migrate && !/^(2019\.4|2021\.3|2022\.3|6000\.0)\.\d+f\d+$/.test(game.unity)) {
@@ -163,7 +155,6 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
     missing = nativeRequirements(game, player, actions);
     if (!missing.length && game.backend === 'mono' && steamPlugins.present) {
       actions.push('offline');
-      if (steamAppId(game, steamPlugins)) actions.push('nativeSteam');
     }
   }
   const pc = actions.includes('recompiled');
@@ -173,7 +164,6 @@ export function createRuntimePlan(game: Game, players: Player[], executionMode?:
       game.hasAddressables === false && game.hasAssetBundles === false ? 'archives' : 'pending'
   };
   if (executionMode && !actions.includes(executionMode)) {
-    if (executionMode === 'nativeSteam' && !missing.length) throw new Error('当前发行版本未适配原生 Steam 只读会话。');
     if (executionMode === 'offline' && !missing.length) throw new Error('原生离线启动需要可用的播放器和 Steam 插件。');
     if (pc) throw new Error('此构建只支持 IL2CPP 重编译实验。');
     throw new Error(describePlan(plan));
@@ -222,8 +212,8 @@ export function matchesPackage(plan: RuntimePlan, pack: PackageInfo): boolean {
     pack.scripting === plan.game.backend && mode === streamingMode(plan);
 }
 
-export function conversionParams(plan: RuntimePlan, root: string, reuse: boolean): string {
-  return JSON.stringify({ root, reuse, unityVersion: plan.game.unity, playerVersion: plan.player!.version,
+export function conversionParams(plan: RuntimePlan, root: string, reuse: boolean, bundleName: string): string {
+  return JSON.stringify({ root, reuse, bundleName, unityVersion: plan.game.unity, playerVersion: plan.player!.version,
     graphicsApi: plan.graphicsApi,
     streamingAssets: streamingMode(plan) });
 }

@@ -1,18 +1,14 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { display, LengthMetrics, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import launcher, { GameWindowState } from 'liblauncher.so';
+import { UnityRuntime, GameWindowState, GameInput, createRuntimePlan, describePlan, Game, launchesGame,
+  Player, RuntimeAction, RuntimePlan, customSize, dimensions, DisplayChoice, displayChoices, displayPlan, Pixels,
+  requestedHz, installedPlayers, sessionResult } from 'unity_runtime';
 import { columns, LiveMetrics, RecentFrames, RecordHeader, reportLine, rowsOf } from './Performance';
 import { PerformanceHistory, PerformanceOverlay, PerformanceRecord } from './PerformanceRecords';
 import { common } from '@kit.AbilityKit';
-import { fileIo as fs } from '@kit.CoreFileKit';
-import { importFolder, installedPlayers, loadLibrary, verifySource } from './Library';
-import { runPlan, sessionResult } from './Runtime';
-import { createRuntimePlan, describePlan, Game, launchesGame, Player, RuntimeAction, RuntimePlan } from './RuntimePlan';
-import { SteamConnection } from './SteamSession';
-import { GameInput } from './GameInput';
+import { importFolder, loadLibrary, verifySource } from './Library';
 import { preferences } from '@kit.ArkData';
-import { customSize, dimensions, DisplayChoice, displayChoices, displayPlan, Pixels, requestedHz } from './DisplayPlan';
 
 class GameSurface extends XComponentController {
   private started: boolean = false;
@@ -66,8 +62,8 @@ struct Index {
   private surface: GameSurface = new GameSurface();
   private input: GameInput = new GameInput();
   private session: string = '';
-  private steam?: SteamConnection;
-  private readOnlySteam: boolean = false;
+  private runtime: UnityRuntime = new UnityRuntime();
+  private activeMode: RuntimeAction = 'native';
   private poll: number = -1;
   @State private panel: boolean = false;
   @State private showHistory: boolean = false;
@@ -168,12 +164,11 @@ struct Index {
       if (game.hasAddressables !== current.hasAddressables || game.hasAssetBundles !== current.hasAssetBundles) {
         this.updateLibrary(this.plans.map((item: RuntimePlan) => item.game.id === game.id ? current : item.game));
       }
-      const outcome = await runPlan(plan, this.context, (line: string) => { this.result = line; });
+      const outcome = await this.runtime.prepare(plan, this.context, (line: string) => { this.result = line; });
       this.result = mode === 'player' && current.backend === 'il2cpp' ?
         outcome.message + ' · 仅检查引擎，未启动游戏' : outcome.message;
       if (outcome.session) {
-        this.steam = outcome.steam;
-        this.readOnlySteam = mode === 'nativeSteam';
+        this.activeMode = mode;
         this.session = outcome.session;
         this.showHistory = false;
         this.notice = '';
@@ -185,27 +180,20 @@ struct Index {
         this.screenId = screen.id;
         if (fullscreen) await win.maximize(window.MaximizePresentation.ENTER_IMMERSIVE);
         this.fullscreen = fullscreen;
-        this.gameTitle = current.title + (mode === 'offline' ? '（离线）' : this.readOnlySteam ? '（Steam 只读）' : '');
+        this.gameTitle = current.title + (mode === 'offline' ? '（离线）' : '');
       }
     } catch (error) {
-      this.closeSteamDescriptor();
-      const prefix = mode === 'nativeSteam' ? '原生 Steam 会话失败' : '运行检查失败';
-      this.result = prefix + ' · ' + (error as Error).message;
+      this.runtime.stop();
+      this.result = '运行检查失败 · ' + (error as Error).message;
       hilog.error(0, 'Launcher', 'Session error %{public}s', JSON.stringify(error));
     } finally {
       this.testing = false;
     }
   }
 
-  private closeSteamDescriptor(): void {
-    if (!this.steam) return;
-    fs.closeSync(this.steam.fd);
-    this.steam = undefined;
-  }
-
   private checkNative(): void {
     try {
-      const info = launcher.getSystemInfo();
+      const info = this.runtime.getSystemInfo();
       this.machine = info.machine;
       this.pageSize = info.pageSize.toString() + ' 字节';
       this.connected = true;
@@ -281,7 +269,7 @@ struct Index {
         hilog.warn(0, 'Launcher', 'Display unavailable %{public}s', (error as Error).message);
       }
     }
-    return launcher.windowState(capture, this.screenId, target);
+    return this.runtime.windowState(capture, this.screenId, target);
   }
 
   private capture(state: GameWindowState): void {
@@ -318,7 +306,7 @@ struct Index {
       const params = this.session.split('\n');
       const header: RecordHeader = { event: 'start', schema: 1, measurement: 'egl_swap_return',
         started: Date.now(), game: this.gameTitle,
-        build: this.buildId, player: params[2], mode: params[5], system: deviceInfo.osFullName,
+        build: this.buildId, player: params[2], mode: this.activeMode, system: deviceInfo.osFullName,
         device: deviceInfo.productModel, size: this.actual, columns };
       this.record = new PerformanceRecord(this.context.filesDir, header);
       this.notice = '';
@@ -377,7 +365,6 @@ struct Index {
   }
 
   private async returnToLibrary(): Promise<void> {
-    this.closeSteamDescriptor();
     this.endCapture('游戏进程结束');
     this.gameTitle = '';
     this.input.release();
@@ -405,8 +392,7 @@ struct Index {
     const config = [this.session, String(plan.initial.width), String(plan.initial.height),
       String(this.screenId), this.fullscreen ? '1' : '0', this.keepAspect ? '1' : '0',
       plan.modes.map((size: Pixels) => dimensions(size)).join(',')].join('\n');
-    const rc = launcher.openWindow(id, config, this.steam?.appId ?? 0, this.steam?.fd ?? -1);
-    this.closeSteamDescriptor();
+    const rc = this.runtime.start(id, config);
     if (rc !== 0) {
       this.result = '游戏窗口创建失败 · ' + rc;
       this.returnToLibrary();
@@ -429,20 +415,18 @@ struct Index {
   }
 
   aboutToDisappear(): void {
-    this.closeSteamDescriptor();
     clearInterval(this.poll);
     clearTimeout(this.clearNotice);
+    this.runtime.dispose();
     if (this.gameTitle) {
       this.endCapture('关闭窗口');
-      launcher.closeWindow();
     }
   }
 
   @Builder
   playerBar() {
     Row({ space: 8 }) {
-      Text((this.readOnlySteam ? '只读，不保存进度  ·  ' : '') +
-        (this.fullscreen ? '' : this.gameTitle + '  ·  ') + this.actual + '  ·  ARM64')
+      Text((this.fullscreen ? '' : this.gameTitle + '  ·  ') + this.actual + '  ·  ARM64')
         .fontSize(this.fullscreen ? 13 : 17).fontColor('#EDF5FF').maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '42%' })
         .id('gameInput').focusable(true).defaultFocus(true)
@@ -458,7 +442,7 @@ struct Index {
         .backgroundColor(this.recording ? '#A63846' : '#26455E').onClick(() => this.toggleRecord())
       Button('退出游戏').focusable(false).onClick(() => {
         this.endCapture('退出游戏');
-        launcher.closeWindow();
+        this.runtime.stop();
       })
         .fontSize(this.fullscreen ? 14 : 16).opacity(this.fullscreen ? 0.65 : 1)
     }.width(this.fullscreen ? 'auto' : '100%').padding(10)
@@ -627,13 +611,6 @@ struct Index {
                   .fontSize(15).backgroundColor('#26455E').fontColor('#E7F8FF')
                   .onClick(() => this.testGame(plan.game, 'offline'))
               }
-              if (plan.actions.includes('nativeSteam')) {
-                Button('原生 + Steam 只读')
-                  .id('native-steam-' + plan.game.id)
-                  .enabled(!this.testing && !this.scanning)
-                  .fontSize(15).backgroundColor('#126458').fontColor('#E7F8FF')
-                  .onClick(() => this.testGame(plan.game, 'nativeSteam'))
-              }
               if (plan.actions.includes('mono')) {
                 Button('检查 Mono')
                   .enabled(!this.testing && !this.scanning)
@@ -658,10 +635,6 @@ struct Index {
                   .fontSize(15).backgroundColor('#50E3C2').fontColor('#0C1521')
                   .onClick(() => this.testGame(plan.game, 'assets'))
               }
-            }
-            if (plan.actions.includes('nativeSteam')) {
-              Text('原生 Steam 需要配套 HMDeck 授权。只能读取已有进度，无法保存新进度。')
-                .fontSize(14).fontColor('#FFCC9B')
             }
             if (plan.actions.includes('offline')) {
               Text('原生离线启动会告知游戏 Steam 不可用。仅使用本地存档，无云同步和成就。')
