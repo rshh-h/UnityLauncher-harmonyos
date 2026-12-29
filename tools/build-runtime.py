@@ -119,7 +119,7 @@ def package(base, out, versions, toolchain, revision):
                     re.fullmatch('Bcl/core-[0-9a-f]{64}', rel)):
                 raise ValueError(f'Unexpected player file: {rel}')
             put(f'players/{version}/{rel}', path.read_bytes(), 'tools/stage-player.py:' + version)
-    manifest = dict(format=1, version=meta['version'], interface=2, cacheFormat=4, api=23,
+    manifest = dict(format=1, version=meta['version'], interface=3, cacheFormat=4, api=23,
                     architecture=ARCH, revision=revision, toolchain=toolchain,
                     players=versions, files=records)
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')

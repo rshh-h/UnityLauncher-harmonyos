@@ -316,7 +316,8 @@ const char *run_game(char *settings, OHNativeWindow *window, atomic_bool *close_
     if (plugin_channel != NO_HOST_PLUGIN) {
         // Resolve from the signed HAP beside this library, never from the game.
         char plugin[PATH_MAX];
-        if (snprintf(plugin, sizeof plugin, "%s/libunity_host_plugin.so", lib) >= (int)sizeof plugin)
+        const char *provider = plugin_channel == -1 ? "libunity_host_plugin.so" : "libunity_platform_plugin.so";
+        if (snprintf(plugin, sizeof plugin, "%s/%s", lib, provider) >= (int)sizeof plugin)
             return "宿主插件路径过长";
         void *module = dlopen(plugin, RTLD_NOW | RTLD_LOCAL);
         if (!module) return "无法加载宿主插件";
