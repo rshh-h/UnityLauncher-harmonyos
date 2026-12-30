@@ -30,10 +30,10 @@ if [ ! -f config.status ]; then
     NOCONFIGURE=1 ./autogen.sh > ../autogen.log 2>&1
     export CC=aarch64-unknown-linux-ohos-clang CXX=aarch64-unknown-linux-ohos-clang++
     export AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip NM=llvm-nm LD=ld.lld
-    export CFLAGS="-Os -fPIC -D_GNU_SOURCE -Wno-error=implicit-function-declaration -Wno-error=incompatible-function-pointer-types"
-    export CXXFLAGS="-Os -fPIC -D_GNU_SOURCE -std=c++14" LDFLAGS="-Wl,-z,now"
+    export CFLAGS="-ffile-prefix-map=$root=/sdk -Os -fPIC -D_GNU_SOURCE -Wno-error=implicit-function-declaration -Wno-error=incompatible-function-pointer-types"
+    export CXXFLAGS="-ffile-prefix-map=$root=/sdk -Os -fPIC -D_GNU_SOURCE -std=c++14" LDFLAGS="-Wl,-z,now"
     export ac_cv_func_getpwuid_r=yes
-    ./configure --prefix="$PWD/../mono-install" --host=aarch64-unknown-linux-musl \
+    ./configure --prefix=/usr --host=aarch64-unknown-linux-musl \
         --disable-mcs-build --with-mcs-docs=no --with-glib=embedded --disable-nls \
         --disable-btls --with-monotouch=no --disable-parallel-mark --with-sgen=no \
         --enable-boehm --disable-static > ../configure.log 2>&1

@@ -9,3 +9,15 @@
 5. 可选宿主插件按 [ABI](../native/host/unity_host_plugin.h) 导出 unity_host_plugin_v1，随应用签名安装。宿主传入的文件描述符需为非负值，原生层复制后仅供本次游戏子进程使用。SDK 不建立 Steam 连接。离线模式与宿主通道互斥。非负描述符只会加载签名包中的 libunity_platform_plugin.so。本地离线只加载 libunity_host_plugin.so。宿主无需传入插件路径。
 
 参考 [启动器页面](../launcher/entry/src/main/ets/pages/Index.ets) 和 [主机测试](../tools/test-sdk.mjs)。API 23 构建通过只证明可编译，实际 JIT、首帧和存档仍需在目标设备上验收。
+
+## 发布到 GitHub Releases
+
+SDK Release 和最终安装包有不同的边界。Release 包含运行库、HAR、插件头文件、许可说明和下载工具。七版播放器、引擎 DLL、默认资源和 Mono 基础类库仅记录名称、来源与摘要。宿主在构建时从 Unity 官方下载，在自己的私有构建目录内还原。发布前检查相关使用与分发授权。不得把还原后的目录作为 SDK 发布。
+
+宿主固定版本和整个 ZIP 的 SHA-256，在校验成功后解压到版本专属的缓存目录。使用 Python 3.9 以上版本，运行解压目录中的 `prepare_players.py --cache <安装包缓存目录>`。缺省还原该 SDK 的全部播放器，也可以多次指定 `--player <完整版本>`。工具不安装编辑器，不执行安装程序。Android 支持包按 SHA-256 缓存，编辑器只读取锁定的 DLL 数据区间。中断后从 .part 续传，每次按 manifest.json 校验最终文件。宿主仍需校验所选文件并提供自己的平台插件和签名。
+
+### 维护者更新版本
+
+1. 按启动器说明准备和真机验收播放器。保留官方版本元数据 `.local/unity-<版本>.json` 和 Android 模块 `.local/unity-<版本>.pkg`。2017 和 2019 使用已验证的 6000.0.61f1 类库。每次更换核心库，使用新的构建目录重新运行 `tools/build-mono.sh`。
+2. 对每套基础类库，使用 `cargo run --locked --manifest-path tools/player-bcl/Cargo.toml --example ranges -- <官方 Windows x64 安装包 URL>` 将标准输出保存为 `.local/ranges-<版本>.json`。在仓库根目录用 `python3 tools/sdk/lock_players.py <已验收 SDK 目录>` 生成下载清单。在没有 players 的空目录运行还原测试，逐文件检查摘要。把清单、脚本和源码提交到同一个发布提交。
+3. 使用 `tools/build-runtime.py` 携带清单中每个版本的 `--player` 构建干净 SDK。用 `python3 tools/sdk/release.py <该 SDK 目录>` 生成 `.local/releases/<版本>/`。只发布其中的 ZIP、manifest.json、players.json 和 SHA256SUMS。标签指向生成 SDK 的源码提交。不得覆盖已发布的版本。
